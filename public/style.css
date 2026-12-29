@@ -20,6 +20,7 @@ main{display:grid;grid-template-columns:minmax(330px,470px) 1fr;gap:32px;max-wid
 [data-mood=suspicious] .bl{transform:translateY(-8px)}[data-mood=scandalized] .brows{transform:translateY(-10px)}[data-mood=scandalized] .eyes circle{r:7px}
 .talking .smile,.talking .frown{display:none!important}.talking .talk{display:block;animation:talk .22s infinite alternate;transform-origin:130px 170px}
 .thinking .needles{animation:knit .35s infinite alternate}
+#heardrow{display:flex;justify-content:space-between;align-items:center;gap:10px}#misheard{flex:none;background:#e9d8b4;color:var(--ink);font-size:.85rem}
 #talkrow{text-align:center;margin:10px 0 14px}#talk{background:none;color:var(--ink);padding:4px 12px;border-radius:18px}#talk svg{display:block;width:104px;margin:0 auto 4px}
 #talk[aria-pressed=true] svg{animation:roll 1.4s linear infinite}#talk[aria-pressed=true] span{color:var(--red)}
 #error,#doorError{color:var(--red);font-weight:700;min-height:1.4em;margin:8px 0 0}

@@ -10,7 +10,7 @@ const cfg = loadConfig();
 try {
   const mp3 = await speak(cfg, 'Hello dear, it is your Auntie Tinsel.');
   console.log(`  voice: ok (${mp3.length} bytes)`);
-  console.log(`  hearing: ok ("${await listen(cfg, mp3, 'audio/mpeg')}")`);
+  console.log(`  hearing: ok ("${(await listen(cfg, mp3, 'audio/mpeg')).text}")`);
   // A full turn against an empty, throwaway memory: she must record a promise.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'auntie-check-'));
   const out = await think(cfg, new Store(dir, cfg.timezone), "I'll go for a run tomorrow.");

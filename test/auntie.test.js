@@ -43,7 +43,7 @@ test('full voice turn through fake connectors, with no credentials sent', async 
     const b = []; for await (const c of q) b.push(c); const raw = Buffer.concat(b);
     seen.push({ url: q.url, auth: q.headers.authorization, raw: raw.toString() });
     const j = o => { r.setHeader('content-type', 'application/json'); r.end(JSON.stringify(o)); };
-    if (q.url.startsWith('/dg/v1/listen')) return j({ results: { channels: [{ alternatives: [{ transcript: "I'll call my brother today" }] }] } });
+    if (q.url.startsWith('/dg/v1/listen')) return j({ results: { channels: [{ alternatives: [{ transcript: "I'll call my brother today", confidence: seen.length === 1 ? 0.5 : 0.99, words: [{ confidence: 0.95 }] }] }] } });
     if (q.url.startsWith('/dg/v1/speak')) { r.setHeader('content-type', 'audio/mpeg'); return r.end('mp3!'); }
     if (q.url === '/or/v1/chat/completions') return j({ choices: [{ message: { content: '{"reply":"Lovely.","mood":"cheerful","actions":[{"type":"add_promise","text":"call my brother"}]}' } }] });
     r.statusCode = 404; r.end('no');
@@ -55,10 +55,15 @@ test('full voice turn through fake connectors, with no credentials sent', async 
     assert.equal((await fetch(u + '/api/login', { method: 'POST', headers: h, body: '{"passcode":"x"}' })).status, 401);
     assert.equal((await fetch(u + '/api/login', { method: 'POST', body: '{"passcode":"cocoa"}' })).status, 403);
     const cookie = (await fetch(u + '/api/login', { method: 'POST', headers: h, body: '{"passcode":"cocoa"}' })).headers.get('set-cookie').split(';')[0];
+    const voice = () => fetch(u + '/api/voice', { method: 'POST', headers: { ...h, cookie, 'content-type': 'audio/webm;codecs=opus' }, body: Buffer.alloc(500) });
+    assert.equal((await (await voice()).json()).unsure, true); assert.equal((await (await fetch(u + '/api/state', { headers: { cookie } })).json()).promises.length, 0);
+    assert.ok(new URL('http://x' + seen[0].url).searchParams.getAll('keyterm').includes('call my brother'));
     const res = await fetch(u + '/api/voice', { method: 'POST', headers: { ...h, cookie, 'content-type': 'audio/webm;codecs=opus' }, body: Buffer.alloc(500) });
     const out = await res.json(); assert.equal(res.status, 200, JSON.stringify(out));
     assert.equal(out.state.promises[0].text, 'call my brother');
     assert.equal(await (await fetch(u + '/api/speech/' + out.message.id, { headers: { cookie } })).text(), 'mp3!');
+    const undo = () => fetch(u + '/api/undo', { method: 'POST', headers: { ...h, cookie } });
+    const undone = await (await undo()).json(); assert.equal(undone.state.promises.length, 0); assert.equal(undone.state.messages.length, 0); assert.equal((await undo()).status, 409);
     assert.ok(seen.every(x => !x.auth)); assert.ok(seen.some(x => x.url.startsWith('/or/api/v1')));
   } finally { gate.close(); srv.close(); _reset(); }
 });

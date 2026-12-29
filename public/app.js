@@ -58,13 +58,17 @@ const SILENCE = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfA
 let awake = false;
 function wake() { if (awake) return; awake = true; player.src = SILENCE; player.play().catch(() => {}); }
 
+let lastHeard = '';
+function fix(text, note) { $('heard').textContent = note; $('misheard').hidden = true; $('text').value = text; setTimeout(() => $('text').focus()); }
 async function turn(fn) {
   if (busy) return;
   busy = true; $('error').textContent = ''; $('auntie').classList.add('thinking');
   document.querySelectorAll('#room button').forEach(b => { b.disabled = true; });
   try {
     const r = await fn();
-    if (r?.heard) $('heard').textContent = `You said: ${r.heard}`;
+    if (r?.unsure) { fix(r.heard, "Did I hear that right? Fix anything that's wrong, then press Tell her."); return r; }
+    if (r?.heard) { $('heard').textContent = `You said: ${r.heard}`; lastHeard = r.heard; }
+    $('misheard').hidden = !r?.heard;
     if (r?.state) await render(r.state);
     if (r?.message) say(r.message);
     return r;
@@ -82,12 +86,12 @@ $('type').onsubmit = async e => {
   const r = await turn(() => post('say', { text })); if (r) $('text').value = '';
 };
 $('talk').onclick = async () => {
-  if (recorder?.state === 'recording') return recorder.stop();
+  if (recorder?.state === 'recording') { const r = recorder; setTimeout(() => r.state === 'recording' && r.stop(), 350); return; }  // keep the last word
   wake(); player.pause(); $('error').textContent = '';
   let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
   catch { $('error').textContent = "I can't hear you. Allow the microphone, or type to me below."; return; }
-  const chunks = []; recorder = new MediaRecorder(stream);
+  const chunks = []; recorder = new MediaRecorder(stream, { audioBitsPerSecond: 128000 });
   recorder.ondataavailable = e => chunks.push(e.data);
   const limit = setTimeout(() => recorder.state === 'recording' && recorder.stop(), 60000);
   recorder.onstop = () => {
@@ -99,6 +103,7 @@ $('talk').onclick = async () => {
   recorder.start(); $('talk').setAttribute('aria-pressed', 'true'); $('talkLabel').textContent = 'Tap when done';
 };
 $('voicemail').onclick = async () => { wake(); const m = unread.at(-1); await render(await post('read')); say(m); };
+$('misheard').onclick = () => { player.pause(); const said = lastHeard; turn(async () => { const r = await post('undo'); show({ mood: 'gentle', text: 'Oh! My hearing aid was whistling. What did you really say, dear?' }); return r; }).then(r => { if (r) fix(said, 'Taken back. Correct it below, then press Tell her.'); }); };
 $('call').onclick = () => { wake(); turn(async () => { const r = await post('nag'); if (!r.message) $('error').textContent = 'Nothing new to nag you about. She is almost disappointed.'; return { state: r.state }; }); };
 $('skip').onclick = () => turn(async () => { await post('skip-day'); return { state: (await post('nag')).state }; });
 let sure = 0;
@@ -115,7 +120,7 @@ $('save').onclick = async () => {
   const x = c.getContext('2d'); x.fillStyle = '#123b30'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
   c.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'my-tinsel-sweater.png'; a.click(); });
 };
-function hello() { $('heard').textContent = ''; show({ mood: 'cheerful', text: "There you are! Now, what are you promising me you'll do?" }); }
+function hello() { $('heard').textContent = ''; $('misheard').hidden = true; show({ mood: 'cheerful', text: "There you are! Now, what are you promising me you'll do?" }); }
 async function start() {
   const s = await api('state');
   await render(s);

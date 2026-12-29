@@ -23,6 +23,7 @@ export function createServer(cfg) {
   let fails = [];                                  // recent wrong passcodes, all visitors
   const audio = new Map();                         // message id -> mp3
   let queue = Promise.resolve();                   // one conversation turn at a time
+  let before = null;                               // memory as it was before the last turn, for undo
   const inTurn = fn => (queue = queue.then(fn, fn));
 
   const state = () => {
@@ -31,6 +32,12 @@ export function createServer(cfg) {
   };
   const spend = () => { if (!store.spend(cfg.dailyLimit)) throw new Oops(429, "Auntie has talked herself hoarse for today. She'll be back tomorrow."); };
 
+  const converse = async text => {
+    const was = store.read(), out = await hear(cfg, store, text);
+    before = was;
+    return { ...out, heard: text, state: state() };
+  };
+
   const routes = {
     'GET /api/state': async () => state(),
     'GET /api/sweater.svg': async (req, res) => send(res, 200, 'image/svg+xml', sweater(store.read().rows)),
@@ -38,7 +45,7 @@ export function createServer(cfg) {
     'POST /api/say': async req => {
       const text = clean(JSON.parse(await body(req, 1e4)).text, 1000);
       if (!text) throw new Oops(400, 'Say something, dear.');
-      return inTurn(async () => { spend(); return { ...(await hear(cfg, store, text)), heard: text, state: state() }; });
+      return inTurn(async () => { spend(); return converse(text); });
     },
     'POST /api/voice': async req => {
       const type = req.headers['content-type'] || '';
@@ -47,15 +54,24 @@ export function createServer(cfg) {
       if (clip.length < 200) throw new Oops(400, 'That recording was empty. Try again.');
       return inTurn(async () => {
         spend();
-        const text = clean(await listen(cfg, clip, type), 1000);
+        const heard = await listen(cfg, clip, type, store.read().promises.filter(p => p.status === 'open').map(p => p.text));
+        const text = clean(heard.text, 1000);
         if (!text) throw new Oops(422, "I couldn't make that out. Speak up, dear.");
-        return { ...(await hear(cfg, store, text)), heard: text, state: state() };
+        if (heard.unsure) return { unsure: true, heard: text };
+        return converse(text);
       });
     },
-    'POST /api/nag': async () => inTurn(async () => { if (store.dueForNag().length) spend(); return { message: await nag(cfg, store), state: state() }; }),
+    // Takes back the last turn, for when she misheard. Spending is not refunded.
+    'POST /api/undo': async () => inTurn(async () => {
+      if (!before) throw new Oops(409, 'There is nothing to take back.');
+      store.update(s => { Object.assign(s, before, { usage: s.usage }); });
+      before = null;
+      return { state: state() };
+    }),
+    'POST /api/nag': async () => inTurn(async () => { before = null; if (store.dueForNag().length) spend(); return { message: await nag(cfg, store), state: state() }; }),
     'POST /api/read': async () => { store.update(s => s.messages.forEach(m => { delete m.unread; })); return state(); },
-    'POST /api/reset': async () => inTurn(async () => { const { usage } = store.read(); store.reset(); store.update(s => { s.usage = usage; }); audio.clear(); return state(); }),
-    'POST /api/skip-day': async () => { if (!cfg.demo) throw new Oops(404, 'Not found'); store.update(s => { s.dayOffset++; }); return state(); },
+    'POST /api/reset': async () => inTurn(async () => { const { usage } = store.read(); store.reset(); store.update(s => { s.usage = usage; }); audio.clear(); before = null; return state(); }),
+    'POST /api/skip-day': async () => { if (!cfg.demo) throw new Oops(404, 'Not found'); before = null; store.update(s => { s.dayOffset++; }); return state(); },
   };
 
   return http.createServer(async (req, res) => {
