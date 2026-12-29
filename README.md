@@ -1,60 +1,152 @@
-# Auntie Tinsel
+# Auntie Tinsel 🎄
 
-**A nosy Christmas auntie who remembers every promise you make and knits the results into a sweater.**
+**A nosy Christmas auntie who remembers your promises and knits what really happened into an ugly sweater.**
 
-![Auntie Tinsel looking stern beside a half-lovely, half-hideous Christmas sweater](docs/preview.png)
+![The Auntie Tinsel page: Auntie in her armchair by the fire, with an ugly Christmas sweater above it](docs/landing.png)
 
-Tell her what you're going to do, out loud. She writes it down, checks up on you when it's due, and quotes your old excuses back at you. Every promise casts on an unfinished row straight away. Keep it and she knits a lovely row. Break it and you get neon stripes, googly eyes and a crooked reindeer with a blinking nose. Postpone one and she leaves a loose thread.
+**[Meet her now](https://auntie--auntie-tinsel--default--kareem-akram.sprites.app/)** in your browser. No account, no download. · [Watch the 43-second video](https://x.com/KareemAkram71/status/2137992988169232461)
 
-Built for Fly.io Hack-mas 2026.
+## What is this?
 
-## How it works
+We all say things like "I'll go for a run tomorrow" and then forget. Auntie Tinsel doesn't forget.
+
+1. **You tell her a promise**, out loud or by typing.
+2. **She starts a row** on your Christmas sweater.
+3. **Later, you tell her what happened.** She is nosy, so she wants the truth.
+4. **She knits the answer:**
+
+| What you did | What she knits |
+|---|---|
+| Kept your promise | A lovely, neat row |
+| Broke it | Neon stripes and googly eyes |
+| Put it off | A grey row with a loose thread |
+| Broke the same promise again | A row that says **AGAIN** |
+
+Five promises fill one sweater. Then she gives it a name and starts a new one. There are six designs, and all of them are ugly on purpose.
+
+![The six ugly sweater designs](docs/six-designs.png)
+
+She also remembers your excuses. If you blame the wind twice, she will notice.
+
+## Three ways to use her
+
+| | What you need | Can she hear and speak? |
+|---|---|---|
+| **1. Online** | A browser | Yes |
+| **2. On your computer** (practice version) | One free program, about 5 minutes | No, you type and read |
+| **3. Your own online copy** | Three accounts, and some usage may cost money | Yes |
+
+### 1. Use her online
+
+1. Open **[Auntie's page](https://auntie--auntie-tinsel--default--kareem-akram.sprites.app/)**.
+2. Press **Meet Auntie**. You get your own private sweater.
+3. Press the ball of yarn and allow the microphone. Or type, if you prefer.
+4. Say: *"I'll call my brother and go for a run tomorrow."*
+5. Tell her how it went: *"I called my brother"*, or *"I didn't go for a run, it was too windy."*
+
+Come back in the same browser and she will still know you. If you clear your cookies or use another browser, you start a new sweater.
+
+Not ready to talk? Press **Watch her in action** to see a made-up week.
+
+### 2. Run the practice version on your computer
+
+This version is free and needs no accounts. Her answers are simple ready-made lines, not real AI, and she has no voice. It's good for looking around and for changing the code.
+
+**Step 1. Install Node.js.** Download the version marked **LTS** from [nodejs.org](https://nodejs.org) and install it with the normal options. Node.js is the program that runs Auntie. You need version 20 or newer.
+
+**Step 2. Download this project.** At the top of this GitHub page, press the green **Code** button, then **Download ZIP**. Unzip the file.
+
+**Step 3. Open a terminal in the project folder.** It's the folder that has `server.js` inside.
+
+- **Windows:** open the folder, click the address bar at the top, type `powershell` and press Enter.
+- **Mac:** open the Terminal app, type `cd` and a space, drag the folder into the window and press Enter.
+
+**Step 4. Start her.** Copy the line for your computer, paste it and press Enter.
+
+Windows (PowerShell):
+
+```powershell
+$env:MOCK="1"; $env:PASSCODE="cocoa"; $env:DATA_DIR=".\.mock-data"; node server.js
+```
+
+Mac or Linux:
+
+```bash
+npm run mock
+```
+
+You should see `Auntie Tinsel is up on port 8080 (mock mode)`. Windows may ask about network access. You can press Cancel, because she still works on your own computer.
+
+**Step 5. Open <http://localhost:8080>** in your browser and press **Meet Auntie**. Type one promise at a time, for example:
+
+- `I'll go for a run tomorrow`
+- then `I didn't go for a run, it was too windy`
+
+**To stop her,** go back to the terminal and press `Ctrl + C`. **To start with an empty sweater,** stop her and delete the `.mock-data` folder.
+
+#### If something goes wrong
+
+| You see | Do this |
+|---|---|
+| `node` is not recognized, or command not found | Install Node.js, then close the terminal and open a new one |
+| `Cannot find module ... server.js` | You're in the wrong folder. Repeat step 3 in the folder that has `server.js` inside |
+| `EADDRINUSE` | Another program is using port 8080. Close it, or close the other terminal where Auntie is running |
+| `No passcode set` | Copy the whole line from step 4 again |
+| The page doesn't open | Keep the terminal open while you use her |
+
+### 3. Put your own copy online
+
+This gives you the real Auntie, with her voice and her brain. She runs on a Fly.io **Sprite**, a small computer on the internet that sleeps when nobody needs it. You need accounts with:
+
+- [Fly.io](https://fly.io), where she lives
+- [Deepgram](https://deepgram.com), her ears and her voice
+- [OpenRouter](https://openrouter.ai), her brain
+
+Some usage may cost money, so set a low spending limit first. Then follow **[SETUP.md](SETUP.md)** step by step.
+
+The real version only works on a Sprite, because the Sprite passes her messages to Deepgram and OpenRouter without keeping your secret keys on it.
+
+## Is it private?
+
+- Every visitor gets a separate sweater. Other visitors can't see yours.
+- Your promises are saved on the computer that runs Auntie. On the online version, that is my Sprite. In the practice version, it's your own computer.
+- Online, your voice goes to Deepgram and your words go to OpenRouter, so she can understand and answer you.
+- The picture you can share shows your sweater, never the words of your promises.
+
+She's a fun project, so please don't tell her real secrets.
+
+## For developers
 
 ```
-your voice -> web page -> Sprite (Node server, no dependencies)
-                            |- Deepgram connector:   speech to text, and her voice
-                            |- OpenRouter connector: her brain
-                            |- durable disk:         promises, excuses, sweater
-          Sprites automation -> nag.js -> voicemail when something is due
+your voice -> web page -> Sprite (Node server, no npm packages)
+                            |- Deepgram:       speech to text, and her voice
+                            |- OpenRouter:     her brain (Claude Haiku 5.5)
+                            |- the disk:       promises, excuses, sweaters
+          scheduled run  -> nag.js -> a voicemail when a promise is due
 ```
 
-- **Runs on a Sprite.** Her memory is one JSON file on the Sprite's durable disk.
-- **Uses two Sprites connectors.** The code contains no API keys and sends no `Authorization` header. The gateway adds the credentials.
-- **Acts on her own.** A scheduled run finds promises that are due and leaves you a voicemail.
-- **Checks the model's work.** The model can only propose changes. `lib/store.js` validates each one, and if none is accepted she says so instead of pretending.
-- **Asks when she mishears.** Unclear audio or odd sentences are held for you to correct, and nothing is saved until you do.
-- **Checks out loud.** "Did you mean you'll call your brother?" You can just answer yes or no.
-- **Knits what it was about.** A run becomes running shoes, a call becomes a phone. Break it and they turn up crooked in the neon.
-- **Six sweaters, all regrettable.** Five promises fill one. She names it, sews on a rosette, and starts a different design. You can look back at them all.
-- **Shows how she feels.** Seven moods, plus a hand to her ear while you talk and a finger in the air while she does.
-- **Lets you pick her voice.** Four Deepgram voices, with samples.
-- **Never lets a repeat slide.** Break the same promise twice, or reuse an excuse, and she knits AGAIN into the row. Three kept in a row earn gold stars.
-- **Notices patterns.** Streaks, repeated excuses and repeat offences are worked out from her records, not guessed.
-- **Tells the story of every row.** Tap one to see the promise, dates, excuses and what she said.
-- **Gives a Christmas toast.** She sums up your last seven days. The numbers are counted by code, not by the model.
-- **A private sweater for every visitor.** No account and no passcode: the browser keeps a random ticket that opens one memory folder. The owner's own sweater stays behind a passcode, and daily limits cap what each visitor, and all visitors together, can spend.
+- **The AI only suggests.** Code in `lib/store.js` checks every change before it is saved.
+- **No API keys in the code or on the Sprite.** Fly.io's connectors add them on the way out.
+- **The sweater is drawn by code** as an SVG picture, not made by an image AI.
+- **She asks when she isn't sure** what you said, and saves nothing until you answer.
 
-## Try it without any accounts
+| Where | What it does |
+|---|---|
+| `server.js` | The web server |
+| `lib/auntie.js` | What she says and understands |
+| `lib/store.js` | Her memory |
+| `lib/sweater.js`, `lib/designs.js` | The knitting |
+| `public/` | The web page |
+| `test/` | Automatic tests. Run them with `npm test` |
 
-Needs Node 20 or newer.
+## Why was it made?
 
-```
-npm run mock     # then open http://localhost:8080, passcode: cocoa
-npm test
-```
+I built it for **Hack-mas 2026**, a Christmas hackathon by Fly.io. A hackathon is a short contest where people build something new in a few days. The task was to make a personal AI agent that lives on a Sprite, and there was a prize for the ugliest sweater. I took that seriously.
 
-Mock mode uses canned replies and captions, with no voice.
+I designed and wrote it with the help of Claude, an AI assistant, which the rules allow.
 
-## Run it for real
+## License
 
-See [SETUP.md](SETUP.md).
+MIT, so you can use it, change it and share it. The fonts have their own licenses in [docs/FONT-LICENSES.txt](docs/FONT-LICENSES.txt).
 
-## Try it
-
-Open the page and press **Meet Auntie**. You get your own empty sweater straight away. **Watch her in action** plays a made-up week with fixed words, which is the quickest way to see everything she knits.
-
-![The six designs](docs/six-designs.png)
-
-## Built with AI help
-
-Designed and written with Claude, as the Hack-mas rules allow. MIT licensed.
+Made by [Kareem Akram](https://github.com/kareemakram8).
