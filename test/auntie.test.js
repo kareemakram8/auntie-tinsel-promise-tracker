@@ -582,3 +582,35 @@ test('finishing: five kept or broken rows earn a name, a rosette and a fixed sco
   const before = sweater(one().rows); end(st, FIVE[4], 'kept'); const w = one(); assert.equal(w.done, true); assert.ok(w.title.length > 5); assert.equal(w.ugliness, 40); assert.notEqual(sweater(w.rows), before); assert.match(sweater(w.rows), /, finished: 3 kept, 2 broken/);
   five(st, ['swim']); assert.equal(one().title, w.title); assert.equal(sweater(one().rows), sweater(w.rows)); assert.equal(wardrobe(st.read().rows)[1].done, false);
 });
+
+// ---- Learned from a real AI run on 29 December. The quoted lines are hers.
+test('a toast may say its numbers in words', async () => {
+  const { mismatch } = await import('../lib/auntie.js'), w = { kept: ['cook'], broken: ['run', 'read'], postponed: [], waiting: [], excuses: [{ promise: 'run', excuse: 'too tired' }], from: '2026-12-23', to: '2026-12-29' };
+  for (const t of ['The sweater is sixty-seven percent ugly.', 'It is Sixty Seven percent ugly, and you kept one and broke two.', 'I am forty years too old for this.']) assert.equal(mismatch(t, w, 67), '', t);
+  for (const t of ['The sweater is sixty-eight percent ugly.', 'You kept two.', 'You said "the moon fell on me".']) assert.notEqual(mismatch(t, w, 67), '', t);
+});
+test('the same promise with a new day moves, and without one stays', () => {
+  const go = (words, due, from = 3) => { const st = new Store(dir(), 'UTC'); st.apply([{ type: 'add_promise', text: 'read a book', due: day(st, from) }]); const c = st.apply([{ type: 'add_promise', text: 'read the book', due: day(st, due) }], words)[0]; const s = st.read(); assert.equal(s.promises.length, 1); assert.equal(s.rows.length, 1); return [c.type, s.promises[0].due === day(st, due), s.promises[0].slips]; };
+  assert.deepEqual(go("Actually, I'll read the book today.", 0), ['corrected', true, 0]); assert.deepEqual(go("I'll read the book on Friday", 5), ['postponed', true, 1]);
+  assert.deepEqual(go("I'll read the book", 0), ['already', false, 0]); assert.deepEqual(go("I'll read the book tomorrow", 1, 1), ['already', true, 0]);
+});
+test('her words agree with the sweater', async () => {
+  const { agree } = await import('../lib/auntie.js'), c = type => [{ type, text: 'go for a run' }];
+  const loose = "Too windy, you say? Darling, I knitted that run into your sweater in pale blue, and now it's a loose thread. I've heard many weather excuses in my time, but never one that blew a whole promise away.";
+  assert.equal(agree(loose, c('broken')), "Too windy, you say? I've heard many weather excuses in my time, but never one that blew a whole promise away."); assert.equal(agree(loose, c('postponed')), loose);
+  assert.ok(!/Shall I mark/.test(agree("An hour on the phone with your brother? I nearly dropped my knitting needles in shock! Shall I mark the call to your brother as kept?", c('kept'))));
+  const snow = 'Snowing, is it? Lovely. I have cast on the very first row of your sweater for it, dear, so you will be wearing this weather one day. Tell me more about the snow.';
+  assert.equal(agree(snow, []), 'Snowing, is it? Lovely. Tell me more about the snow.'); assert.equal(agree(snow, c('added')), snow);
+  assert.ok(agree('It is a loose thread now.', c('broken')).length > 20);
+});
+test('old excuses are handed to her, but not on a sad day', async () => {
+  const { oldExcuses } = await import('../lib/auntie.js'), st = new Store(dir(), 'UTC'); st.apply([{ type: 'add_promise', text: 'go for a run' }]); end(st, 'go for a run', 'broken', 'a goose looked at me'); const p = st.read().promises;
+  assert.match(oldExcuses("I'll go for a run tomorrow.", p), /"a goose looked at me"/); assert.equal(oldExcuses("I'll read a book", p), ''); assert.equal(oldExcuses("I can't go for a run, my uncle died", p), '');
+  const b = await brain([say('Lovely.')]); try { await hear(cfg({ openrouterBase: b.base }), st, "I'll go for a run tomorrow."); assert.match(b.seen[0].messages.at(-1).content, /OLD EXCUSES.*goose/); assert.equal(st.read().messages[0].text, "I'll go for a run tomorrow."); } finally { b.close(); }
+});
+test('her guess is one worth saying yes to', async () => {
+  const ask = async (text, answer, heard) => { const b = await brain([answer]), st = new Store(dir(), 'UTC'); st.apply([{ type: 'add_promise', text: 'go for a run' }]); try { const o = await hear(cfg({ openrouterBase: b.base }), st, text, heard); assert.equal(st.read().promises[0].status, 'open'); return o; } finally { b.close(); } };
+  let o = await ask('I can go for a run, it was too windy.', say('Lovely.', [{ type: 'add_promise', text: 'go for a run' }]), { unsure: true }); assert.equal(o.guess, "I didn't go for a run, it was too windy."); assert.match(o.message.text, /Did you say: "I didn't go for a run/);
+  const odd = "Pull back? I heard it as a strange one, so tell me again what you'd like me to write down for tomorrow."; o = await ask('I will pull back tomorrow.', say(odd, [], { unclear: true, guess: 'I will go to the gym tomorrow.' }), {}); assert.equal(o.guess, '');
+  o = await ask('I will pull back tomorrow.', say('Did you mean you will call your brother tomorrow?', [], { unclear: true, guess: 'I will call my brother tomorrow.' }), {}); assert.match(o.guess, /brother/);
+});

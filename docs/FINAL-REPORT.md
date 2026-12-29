@@ -4,7 +4,7 @@ Branch `hackmas-round-2`. Not merged, not deployed.
 
 ## Summary
 
-The promise lifecycle was attacked on purpose, and nine bugs were fixed, two of them able to change or delete the wrong promise. There are six different sweater designs, a finishing ceremony, and an updated landing page. Everything passes with a simulated AI and voice. This version has not yet been run with the real AI, a real voice or a real phone.
+The promise lifecycle was attacked on purpose, and nine bugs were fixed, two of them able to change or delete the wrong promise. There are six different sweater designs, a finishing ceremony, and an updated landing page. Everything passes with a simulated AI and voice. The first real-AI run passed 29 of 33; its findings are fixed below but have not been rerun yet. A real voice and a real phone are still untested on this version.
 
 ## What was added
 
@@ -26,7 +26,7 @@ See [AUDIT.md](AUDIT.md).
 
 | Kind | Result |
 |---|---|
-| Automated tests, simulated services | 69 of 69 passed |
+| Automated tests, simulated services | 74 of 74 passed |
 | Browser: demo walk on desktop, phone size and reduced motion | 52 of 52 passed |
 | Browser: landing page, visitors, login, six widths from 320 to 1920 px | 56 of 56 passed |
 | Browser: five rows, sixth promise, history | 29 of 29 passed |
@@ -40,11 +40,25 @@ See [AUDIT.md](AUDIT.md).
 
 The browser is Chromium. Phone tests use a phone-sized window, not a phone.
 
+## First real-AI run, 29 December, 20:19 Cairo
+
+`anthropic/claude-haiku-5.5` through OpenRouter, version `22d8cde`: 29 of 33 passed. No promise overwrote another, the right one of five was closed, and sad news was met kindly.
+
+| Finding | Cause | Fix |
+|---|---|---|
+| Three good toasts were thrown away | The number check read "sixty-seven" as a false seven | Numbers in words are understood |
+| "Actually, I'll read the book today" did not move the date | The duplicate check ignored the new day | A named day moves the promise |
+| A broken promise was called "a loose thread" | The model mixed up two outcomes | A sentence that disagrees with the sweater is left out |
+| An old excuse was not mentioned | The model overlooked it in the history | The excuse is handed to her with the message |
+| "I have cast on your first row", about snow | A prompt line meant for first promises only | The line now applies only when a promise is made |
+| "Shall I mark it as kept?", when it already was | Model habit | Left out, as above |
+| A lost "didn't" was asked back unchanged | No better guess was built | The guess now restores the "didn't" |
+
 ## Blocked or not verified
 
 | Test | Why | How to unblock it |
 |---|---|---|
-| Real AI behaviour, 33 scenarios | The development machine has no connectors | Run `agent-check.js` on the Sprite |
+| The fixes above, with the real AI | The development machine has no connectors | Run `agent-check.js --focus` on the Sprite |
 | Real speech in several accents and with noise | Same | Run `voice-check.js` on the Sprite |
 | Egyptian English | Needs a real speaker | Settings and extras, "Test her hearing" |
 | A real phone, Safari, Firefox | None available | Open the page on them |
