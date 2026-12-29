@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { loadConfig } from './lib/config.js';
 import { Store, clean } from './lib/store.js';
-import { hear, nag, toast, remark, plainly } from './lib/auntie.js';
+import { hear, nag, toast, remark, plainly, tender, QUICK } from './lib/auntie.js';
 import { gzipSync } from 'node:zlib';
 import { story, LINES } from './lib/story.js';
 import { listen, speak, pieces, key, VOICES, SAMPLE, HEARING } from './lib/voice.js';
@@ -47,7 +47,7 @@ export function createServer(cfg) {
   let held = null;                                 // words waiting for your yes: { text, at }
 
   const view = st => { const s = st.read(); return { build: BUILD, today: st.today(s), promises: s.promises, facts: s.facts, messages: s.messages.slice(-40), rows: s.rows, ugliness: ugliness(s.rows), counts: tally(s.rows) }; };
-  const state = () => { const r = real.read(); return { ...view(store), voice: voiceOf(r), voices: VOICES, mock: cfg.mock, practice: store === practice, skipped: practice.read().dayOffset, ahead: store === real ? r.dayOffset : 0 }; };
+  const state = () => { const r = real.read(); return { ...view(store), voice: voiceOf(r), voices: VOICES, thinking: QUICK.thinking, mock: cfg.mock, practice: store === practice, skipped: practice.read().dayOffset, ahead: store === real ? r.dayOffset : 0 }; };
   const tale = story(view, sweater), taleJson = JSON.stringify(tale);
   const spend = () => { if (!real.spend(cfg.dailyLimit)) throw new Oops(429, "Auntie has talked herself hoarse for today. She'll be back tomorrow."); };
 
@@ -74,11 +74,12 @@ export function createServer(cfg) {
   const settle = (text, action) => {
     const was = store.read(), changes = store.apply([action]).filter(c => ['kept', 'broken', 'postponed'].includes(c.type));
     if (!changes.length) return null;
-    held = null; const said = store.say('you', text);
-    before = { was, last: said.id }; owed = { ...changes[0], turn: said.id };
-    return { changes, heard: text, react: said.id, state: state() };
+    held = null; const said = store.say('you', text), kind = changes[0].type, n = crypto.randomInt(QUICK[kind].length);
+    before = { was, last: said.id }; owed = { ...changes[0], turn: said.id, gasp: QUICK[kind][n] };
+    return { changes, heard: text, react: said.id, quick: { id: `quick-${kind}-${n}`, text: QUICK[kind][n], mood: { kept: 'proud', broken: 'scandalized', postponed: 'suspicious' }[kind] }, state: state() };
   };
   const certain = (text, act) => {
+    if (tender(text)) return null;
     if (act && typeof act === 'object') {
       const excuse = clean(act.excuse, 200);
       const done = settle(text, act.outcome === 'later' ? { type: 'reschedule', id: act.id, due: act.due, excuse } : { type: 'resolve', id: act.id, outcome: act.outcome, excuse });
@@ -96,7 +97,7 @@ export function createServer(cfg) {
   };
 
   const routes = {
-    'GET /api/state': async () => state(),
+    'GET /api/state': async () => { rehearse(); return state(); },
     'GET /api/sweater.svg': async (req, res) => send(res, 200, 'image/svg+xml', sweater(store.read().rows)),
     'GET /api/export': async (req, res) => { res.setHeader('content-disposition', 'attachment; filename="auntie-tinsel-memory.json"'); send(res, 200, 'application/json', JSON.stringify(store.read(), null, 2)); },
     'POST /api/say': async req => {
@@ -110,7 +111,7 @@ export function createServer(cfg) {
       if (!job || job.turn !== id) return { message: null };
       owed = null;
       const stands = () => st === store && st.read().messages.some(m => m.id === id);
-      const message = await remark(cfg, st, job, stands);
+      const message = await remark(cfg, st, job, stands, job.gasp);
       if (!message) return { message: null };
       if (before?.last === id) before.last = message.id;
       warm(message);
@@ -151,7 +152,7 @@ export function createServer(cfg) {
     'POST /api/set-voice': async req => {
       const { voice } = JSON.parse(await body(req, 1e3));
       if (!VOICES.some(v => v.id === voice)) throw new Oops(400, 'I do not have that voice, dear.');
-      real.update(s => { s.voice = voice; }); return state();
+      real.update(s => { s.voice = voice; }); rehearse(); return state();
     },
     'POST /api/reset': async () => inTurn(async () => { const { usage, voice } = store.read(); store.reset(); store.update(s => { s.usage = usage; if (voice) s.voice = voice; }); audio.clear(); before = held = null; return state(); }),
     'POST /api/skip-day': async () => inTurn(async () => {
@@ -191,6 +192,14 @@ export function createServer(cfg) {
   };
   // Start recording the moment she knows what to say.
   const warm = message => { const v = voiceOf(real.read()); pieces(message.text).slice(0, 2).forEach(p => record(p, v).catch(() => {})); return message; };
+  // Words that never change are kept on disk, one file per voice.
+  const fixed = (name, text) => { const dir = path.join(cfg.dataDir, 'fixed-voice'); fs.mkdirSync(dir, { recursive: true }); return path.join(dir, `${voiceOf(real.read())}-${name}-${crypto.createHash('sha256').update(text).digest('hex').slice(0, 8)}.mp3`); };
+  // Records her gasps ahead of time, one after another, whenever the voice is new.
+  let rehearsed = '';
+  const rehearse = async () => {
+    const v = voiceOf(real.read()); if (cfg.mock || rehearsed === v) return; rehearsed = v;
+    for (const [kind, list] of Object.entries(QUICK)) for (const [n, t] of list.entries()) { if (voiceOf(real.read()) !== v) return; const f = fixed(`quick-${kind}-${n}`, t); if (!fs.existsSync(f)) await record(t, v, f).catch(() => { rehearsed = ''; }); }
+  };
   const play = async (res, text, voice, file) => {
     const mp3 = await record(text, voice, file);
     return mp3 ? send(res, 200, 'audio/mpeg', mp3) : send(res, 204, 'text/plain', '');
@@ -225,12 +234,13 @@ export function createServer(cfg) {
       if (line) {
         const parts = LINES[line[1]] ? pieces(LINES[line[1]]) : [], n = Number(line[2]), voice = voiceOf(real.read());
         if (n >= parts.length) throw new Oops(404, 'Not found');
-        const dir = path.join(cfg.dataDir, 'story-voice'); fs.mkdirSync(dir, { recursive: true });
         res.setHeader('x-parts', parts.length);
-        return await play(res, parts[n], voice, path.join(dir, `${voice}-${line[1]}-${n}-${crypto.createHash('sha256').update(parts[n]).digest('hex').slice(0, 8)}.mp3`));
+        return await play(res, parts[n], voice, fixed(`story-${line[1]}-${n}`, parts[n]));
       }
       if (!authed(req) && req.method === 'GET' && url.pathname === '/api/state') return json(res, 200, { locked: true });
       if (!authed(req)) throw new Oops(401, 'Who is it?');
+      const gasp = req.method === 'GET' && url.pathname.match(/^\/api\/speech\/(quick-(kept|broken|postponed|thinking)-(\d))\/0$/);
+      if (gasp) { if (!QUICK[gasp[2]][gasp[3]]) throw new Oops(404, 'Not found'); return await play(res, QUICK[gasp[2]][gasp[3]], voiceOf(real.read()), fixed(gasp[1], QUICK[gasp[2]][gasp[3]])); }
       const speech = req.method === 'GET' && url.pathname.match(/^\/api\/speech\/([0-9a-f]{8})(?:\/(\d))?$/);
       if (speech) {
         const m = store.read().messages.find(m => m.id === speech[1] && m.role === 'auntie');

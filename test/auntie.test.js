@@ -370,13 +370,26 @@ test('a certain outcome changes the sweater before the model is even asked', asy
   const b = await brain([say('Windy, was it?')]);
   try { await live({ openrouterBase: b.base }, async ({ c, post }) => {
     const st = new Store(c.dataDir, c.timezone); st.apply(['run', 'read', 'cook', 'sing'].map(text => ({ type: 'add_promise', text }))); const id = t => st.read().promises.find(p => p.text === t).id;
-    let r = await post('say', { text: 'I did it: run.', act: { id: id('run'), outcome: 'kept' } }); assert.equal(b.seen.length, 0); assert.equal(r.changes[0].type, 'kept'); assert.ok(r.react && !r.message);
-    let x = await post('react', { id: r.react }); assert.equal(b.seen.length, 1); assert.match(x.message.text, /Windy/); assert.match(st.read().rows[0].comment, /Windy/); assert.equal((await post('react', { id: r.react })).message, null);
+    let r = await post('say', { text: 'I did it: run.', act: { id: id('run'), outcome: 'kept' } }); assert.equal(b.seen.length, 0); assert.equal(r.changes[0].type, 'kept'); assert.ok(r.react && !r.message); assert.match(r.quick.id, /^quick-kept-\d$/);
+    let x = await post('react', { id: r.react }); assert.equal(b.seen.length, 1); assert.match(x.message.text, /Windy/); assert.ok(b.seen[0].messages.at(-1).content.includes(`You have just said "${r.quick.text}"`)); assert.match(st.read().rows[0].comment, /Windy/); assert.equal((await post('react', { id: r.react })).message, null);
     r = await post('undo'); assert.equal(r.state.promises[0].status, 'open'); assert.equal(r.state.messages.length, 0);            // takes back the outcome and the remark
     r = await post('say', { text: "I didn't read because the lamp hummed", act: { id: id('read'), outcome: 'broken', excuse: 'the lamp hummed' } }); assert.equal(st.read().rows[1].note, 'the lamp hummed');
     await post('undo'); assert.equal((await post('react', { id: r.react })).message, null); assert.equal(st.read().messages.length, 0);          // undone before she spoke
     r = await post('say', { text: "I'll cook on Friday instead", act: { id: id('cook'), outcome: 'later', due: day(st, 2) } }); assert.equal(r.changes[0].type, 'postponed'); assert.equal(st.read().rows.length, 4);
-    const n = b.seen.length; r = await post('say', { text: "I didn't sing. My throat hurt." }); assert.equal(b.seen.length, n); assert.equal(r.changes[0].type, 'broken');  // plain words are certain too
+    const n = b.seen.length; r = await post('say', { text: "I didn't sing. The choir was loud." }); assert.equal(b.seen.length, n); assert.equal(r.changes[0].type, 'broken');  // plain words are certain too
     r = await post('say', { text: 'hello', act: { id: 'ghost', outcome: 'kept' } }); assert.ok(r.message); assert.equal(b.seen.length, n + 1);
   }); } finally { b.close(); }
+});
+test('sad news never meets a joke or a shortcut', async () => {
+  const { tender, QUICK } = await import('../lib/auntie.js');
+  for (const x of ["I didn't go to work because my dad died", "I didn't run, I'm in hospital", 'I had awful news', "I didn't cook, I was crying all day"]) assert.ok(tender(x), x);
+  for (const x of ["I didn't go for a run, it was too windy", 'I did it: call my brother.', "I'll read tomorrow, I fell asleep"]) assert.ok(!tender(x), x);
+  const b = await brain([say('I am so sorry, my love.', [], {})]);
+  try { await live({ openrouterBase: b.base }, async ({ c, post }) => { const st = new Store(c.dataDir, c.timezone); st.apply([{ type: 'add_promise', text: 'go to work' }]); const id = st.read().promises[0].id;
+    const r = await post('say', { text: "I didn't go to work because my dad died", act: { id, outcome: 'broken', excuse: 'my dad died' } }); assert.ok(!r.quick && !r.react); assert.match(r.message.text, /so sorry/); assert.equal(st.read().promises[0].status, 'open'); }); } finally { b.close(); }
+});
+test('gasps are recorded ahead, once per voice', async () => {
+  const { QUICK } = await import('../lib/auntie.js'); const all = Object.values(QUICK).flat().length, spoken = []; _reset();
+  const gate = http.createServer(async (q, r) => { const b = []; for await (const x of q) b.push(x); spoken.push(JSON.parse(Buffer.concat(b)).text); r.setHeader('content-type', 'audio/mpeg'); r.end('mp3'); }); const g = await up(gate), d = dir();
+  try { for (let i = 0; i < 2; i++) await live({ dataDir: d, deepgramBase: g }, async ({ u, h }) => { await fetch(u + '/api/state', { headers: h }); for (let k = 0; k < 80 && spoken.length < all; k++) await new Promise(x => setTimeout(x, 10)); await new Promise(x => setTimeout(x, 40)); assert.equal(spoken.length, all); assert.equal(await (await fetch(u + '/api/speech/quick-kept-0/0', { headers: h })).text(), 'mp3'); assert.equal((await fetch(u + '/api/speech/quick-kept-9/0', { headers: h })).status, 404); assert.equal((await fetch(u + '/api/speech/quick-kept-0/0')).status, 401); assert.equal(spoken.length, all); }); } finally { gate.close(); _reset(); }
 });

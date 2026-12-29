@@ -96,13 +96,14 @@ let intent = null;
 async function tell(payload) { const r = await turn(() => post('say', payload)); react(r); return r; }
 async function react(r) {
   if (!r?.react) return;
-  const mine = speaking; wait('She looks up from her knitting...'); $('auntie').classList.add('thinking');
-  try {
-    const x = await post('react', { id: r.react });
-    if (x.state && !busy) await render(x.state);
-    if (mine !== speaking || busy) return;
-    if (x.message) return say(x.message); unwait();
-  } catch { if (mine === speaking && !busy) unwait(); } finally { if (mine === speaking && !reveal) $('auntie').classList.remove('thinking'); }
+  const remark = post('react', { id: r.react }).catch(() => ({}));   // the clever part, on its way
+  const gasp = r.quick && say(r.quick), mine = speaking;               // the gasp, already recorded
+  await gasp; if (mine !== speaking || busy) return;
+  $('auntie').classList.add('thinking');
+  const x = await remark;
+  if (x.state && !busy) await render(x.state);
+  if (mine !== speaking || busy) return;
+  $('auntie').classList.remove('thinking'); if (x.message) say(x.message);
 }
 function draft(text, act) { intent = act ? { ...act, start: text } : null; const t = $('text'); t.value = text; t.focus(); t.setSelectionRange(text.length, text.length); t.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' }); }
 
@@ -272,7 +273,7 @@ const unwait = () => { $('caption').classList.remove('pending'); $('caption').te
 function wait(text) { $('again').hidden = true; $('caption').textContent = text; $('caption').classList.add('pending'); }
 function show(m) {
   const a = $('auntie'); a.classList.remove('react'); void a.offsetWidth; a.dataset.mood = m.mood || 'cheerful'; if (m.id) a.classList.add('react');
-  lastSaid = m.id && !m.toast ? m : null; $('again').hidden = !lastSaid;
+  lastSaid = m.id && !m.toast && !m.id.startsWith('quick-') ? m : null; $('again').hidden = !lastSaid;
   $('caption').classList.remove('pending'); $('caption').textContent = words = m.toast ? 'I gave a toast in your honour, dear. There was barely a dry eye.' : m.text;
 }
 let speaking = 0, reveal = null;                        // only the newest line may play
@@ -317,12 +318,15 @@ function wake() { if (awake) return; awake = true; player.src = SILENCE; player.
 let lastHeard = '';
 let asked = '';
 function fix(text, note) { $('heard').textContent = note; $('misheard').hidden = true; $('text').value = text; setTimeout(() => $('text').focus()); }
-async function turn(fn, label = 'Auntie is thinking...') {
-  if (busy) return;
+async function turn(fn, label = 'Auntie is thinking...', quiet = false) {
+  if (busy) return; let filler = null;
   busy = true; $('talkLabel').textContent = 'One moment'; wait(label); $('room').classList.add('working'); $('room').setAttribute('aria-busy', 'true'); showChanges(); $('confirm').hidden = true; $('error').textContent = ''; $('auntie').classList.add('thinking');
   document.querySelectorAll('#room button').forEach(b => { b.disabled = true; });
   try {
-    const r = await fn();
+    // If she needs more than a moment, she says so out loud.
+    const slow = quiet ? 0 : setTimeout(() => { const n = Math.floor(Math.random() * now.thinking.length); filler = say({ id: `quick-thinking-${n}`, text: now.thinking[n], mood: $('auntie').dataset.mood }); }, 900);
+    let r; try { r = await fn(); } finally { clearTimeout(slow); }
+    if (filler && (r?.message || r?.unsure)) await Promise.race([filler, new Promise(ok => setTimeout(ok, 1500))]);
     if (r?.unsure) {
       if (r.message) say(r.message);
       if (r.state) now = r.state;
@@ -384,8 +388,8 @@ $('voicemail').onclick = async () => { wake(); const m = unread[0]; say(m); try 
 $('yes').onclick = () => { wake(); tell({ text: 'yes' }); };
 $('no').onclick = () => { hush(); $('confirm').hidden = true; fix(asked, 'Type what you really said, then press Tell her. Or tap the yarn and say it again.'); };
 $('misheard').onclick = () => { hush(); const said = lastHeard; turn(async () => { const r = await post('undo'); show({ mood: 'gentle', text: 'Oh! My hearing aid was whistling. What did you really say, dear?' }); return r; }).then(r => { if (r) fix(said, 'Taken back. Correct it below, then press Tell her.'); }); };
-$('call').onclick = () => { wake(); turn(async () => { const r = await post('nag'); if (!r.message) $('error').textContent = 'Nothing new to nag you about. She is almost disappointed.'; return { state: r.state }; }, 'Auntie is dialling...'); };
-$('skip').onclick = () => turn(async () => { await render(await post('skip-day')); return { state: (await post('nag')).state }; }, 'Turning the calendar...');
+$('call').onclick = () => { wake(); turn(async () => { const r = await post('nag'); if (!r.message) $('error').textContent = 'Nothing new to nag you about. She is almost disappointed.'; return { state: r.state }; }, 'Auntie is dialling...', true); };
+$('skip').onclick = () => turn(async () => { await render(await post('skip-day')); return { state: (await post('nag')).state }; }, 'Turning the calendar...', true);
 
 // ---- The ribbon across the top: practice, the made-up week, or a calendar left ahead.
 function ribbon(s) {
@@ -395,11 +399,11 @@ function ribbon(s) {
   $('ribbonText').textContent = telling ? `A made-up week. ${telling.label}` : s.practice ? `Practice sweater. ${s.skipped ? `Pretending it is ${nice(s.today)}.` : 'Your real one is safe.'}` : `Auntie's calendar is ${s.ahead} ${s.ahead === 1 ? 'day' : 'days'} ahead.`;
   $('skip').textContent = `Pretend it's ${nice(after(s.today)).split(',')[0]}`;
   $('ribbonEnd').textContent = telling ? telling.over ? 'Your turn' : 'Leave' : s.practice ? 'Back to my real one' : 'Back to today';
-  $('ribbonEnd').onclick = telling ? endStory : () => turn(async () => ({ state: await (s.practice ? practise(false) : post('today')) }), 'Just a moment, dear.').then(settle);
+  $('ribbonEnd').onclick = telling ? endStory : () => turn(async () => ({ state: await (s.practice ? practise(false) : post('today')) }), 'Just a moment, dear.', true).then(settle);
 }
 async function practise(on) { drawn = null; scraps.clear(); lastSaid = null; finishedShown = FEW; return post('practice', { on }); }
 const settle = () => { const last = now.messages.filter(m => m.role === 'auntie' && !m.unread).at(-1); showChanges(); $('heard').textContent = ''; $('misheard').hidden = true; last ? show(last) : hello(); };
-$('practise').onclick = () => turn(async () => ({ state: await practise(true) }), 'Fetching a spare sweater...').then(() => { settle(); scrollTo(0, 0); });
+$('practise').onclick = () => turn(async () => ({ state: await practise(true) }), 'Fetching a spare sweater...', true).then(() => { settle(); scrollTo(0, 0); });
 
 // ---- A made-up week, for anyone deciding whether to let her in.
 let telling = null;
@@ -470,7 +474,7 @@ new IntersectionObserver(([e]) => { $('dock').hidden = $('room').hidden || !narr
 $('hints').onclick = e => { if (e.target.tagName === 'BUTTON') draft(e.target.textContent); };
 let lastToast;
 $('toast').onclick = async () => {
-  wake(); const r = await turn(() => post('toast'), 'Auntie is pouring a sherry...');
+  wake(); const r = await turn(() => post('toast'), 'Auntie is pouring a sherry...', true);
   if (!r) return;
   lastToast = r.message; const s = r.stats;
   $('speechDates').textContent = `${nice(s.from)} to ${nice(s.to)}. Sweater: ${s.ugliness}% ugly.`;
