@@ -1,0 +1,14 @@
+{
+  "name": "auntie-tinsel-promise-tracker",
+  "version": "1.0.0",
+  "description": "A nosy Christmas auntie who remembers your promises and knits them into a sweater.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.js",
+    "mock": "MOCK=1 DEMO=1 PASSCODE=cocoa DATA_DIR=./.mock-data node server.js",
+    "test": "node --test"
+  }
+}

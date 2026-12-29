@@ -1,0 +1,62 @@
+# Setting up Auntie Tinsel
+
+Keys go only into the Fly.io dashboard, never into this repo or a chat.
+
+## 1. Create the Sprite (on your computer)
+
+Install flyctl 0.5.34 or newer, then:
+
+```
+fly auth login
+fly sprites create auntie-tinsel
+```
+
+## 2. Add the connectors (Fly.io dashboard)
+
+Go to Sprites > Connectors > Add connector.
+
+1. **Deepgram:** paste a project key from console.deepgram.com.
+2. **OpenRouter:** paste your own key, or enable Fly's managed option if you see it. Set a low credit limit on the key.
+3. For each one, turn off "Allow all sprites" and allow only `auntie-tinsel`.
+
+## 3. Install her (inside the Sprite)
+
+Open a shell with `fly sprites console -s auntie-tinsel`, then:
+
+```
+git clone https://github.com/kareemakram8/auntie-tinsel-promise-tracker.git
+cd auntie-tinsel-promise-tracker
+bash setup.sh
+```
+
+Setup makes one small real call to each service, then starts her. Answer `y` to demo mode if you are recording a video.
+
+Logs: `tail -n 50 /.sprite/logs/services/auntie.log`
+
+## 4. Open her page (on your computer)
+
+```
+fly sprites config update -s auntie-tinsel --url-auth public --public-service auntie
+fly sprites info -s auntie-tinsel
+```
+
+If those options differ in your flyctl version, run `fly sprites config update --help`, or make the `auntie` service public in the dashboard. The page still asks for your passcode. The microphone needs the https address.
+
+## 5. Schedule the nagging (on your computer)
+
+Setup prints the exact command to put after `--`. For 6:07 pm in Cairo every day:
+
+```
+fly sprites automations create auntie-tinsel nag \
+  --cron '7 18 * * *' --timezone Africa/Cairo \
+  --exec --after sleep_if_woken --timeout 5m \
+  -- PATH-TO-NODE /home/sprite/auntie-tinsel-promise-tracker/nag.js
+```
+
+## Updating
+
+Inside the Sprite: `git pull && sprite-env services restart auntie`
+
+## Settings
+
+Edit `~/.auntie-tinsel/config.json` in the Sprite, then restart: `model`, `voice`, `timezone`, `dailyLimit` (turns per day, default 200), `demo`.
