@@ -377,7 +377,7 @@ test('a certain outcome changes the sweater before the model is even asked', asy
     await post('undo'); assert.equal((await post('react', { id: r.react })).message, null); assert.equal(st.read().messages.length, 0);          // undone before she spoke
     r = await post('say', { text: "I'll cook on Friday instead", act: { id: id('cook'), outcome: 'later', due: day(st, 2) } }); assert.equal(r.changes[0].type, 'postponed'); assert.equal(st.read().rows.length, 4);
     const n = b.seen.length; r = await post('say', { text: "I didn't sing. The choir was loud." }); assert.equal(b.seen.length, n); assert.equal(r.changes[0].type, 'broken');  // plain words are certain too
-    r = await post('say', { text: 'hello', act: { id: 'ghost', outcome: 'kept' } }); assert.ok(r.message); assert.equal(b.seen.length, n + 1);
+    r = await post('say', { text: 'hello', act: { id: 'ghost', outcome: 'kept' } }); assert.match(r.message.text, /no longer on my list/); assert.equal(b.seen.length, n);
   }); } finally { b.close(); }
 });
 test('sad news never meets a joke or a shortcut', async () => {
@@ -500,4 +500,65 @@ test('guests: the house can be full, closed, or in another time zone', async () 
     const codes = []; for (let i = 0; i < 31; i++) codes.push((await visitor(u).enter()).status); assert.equal(codes.filter(x => x === 200).length, 29); assert.equal(codes.at(-1), 429);
   });
   await live({ mock: true, guests: false }, async ({ u }) => assert.equal((await visitor(u).enter()).status, 403));
+});
+
+// ---- The promise lifecycle, attacked
+test('a repeated tap never spills onto another promise', () => live({ mock: true }, async ({ c, post }) => {
+  const st = five(new Store(c.dataDir, c.timezone)), id = st.read().promises[0].id, tap = { text: 'I did it: call my brother.', act: { id, outcome: 'kept' } };
+  const [a, b] = await Promise.all([post('say', tap), post('say', tap)]); assert.deepEqual([a.changes.length, b.changes.length].sort(), [0, 1]);
+  assert.deepEqual(st.read().promises.map(p => p.status), ['kept', 'open', 'open', 'open', 'open']); assert.match([a, b].find(r => !r.changes.length).message.text, /already knitted/);
+  await post('say', { text: "I didn't call my brother because rain", act: { id, outcome: 'broken', excuse: 'rain' } }); assert.equal(st.read().promises[0].status, 'kept');
+}));
+test('an AI slip cannot delete or close a promise the words never touched', () => {
+  const st = five(), id = st.read().promises[0].id, was = JSON.stringify(st.read().promises);
+  for (const [a, words] of [[{ type: 'forget', id }, 'It is snowing here'], [{ type: 'resolve', id, outcome: 'kept' }, "I'll cook dinner tomorrow"], [{ type: 'resolve', id, outcome: 'broken' }, 'I will go to the shop']]) assert.deepEqual(st.apply([a], words), []);
+  assert.equal(JSON.stringify(st.read().promises), was);
+  for (const words of ['I never promised that', 'Take that off my list', "I didn't say that"]) { const s2 = five(); assert.equal(s2.apply([{ type: 'forget', id: s2.read().promises[0].id }], words)[0].type, 'forgotten'); }
+  for (const words of ['I called him!', 'Yes, done', "I won't be doing that", 'We talked for an hour', 'I have to admit I did not']) { const s2 = five(); assert.equal(s2.apply([{ type: 'resolve', id: s2.read().promises[0].id, outcome: 'kept' }], words)[0]?.type, 'kept', words); }
+});
+test('dates: sooner, to today, and an overdue promise moved to today', () => {
+  const st = new Store(dir(), 'UTC'); st.apply([{ type: 'add_promise', text: 'run', due: day(st, 3) }]); const id = st.read().promises[0].id;
+  assert.equal(st.apply([{ type: 'reschedule', id, due: day(st, 0) }])[0].type, 'corrected'); assert.equal(st.read().promises[0].slips, 0);
+  st.update(s => { s.dayOffset = 2; }); assert.equal(st.apply([{ type: 'reschedule', id, due: st.today(), excuse: 'busy' }])[0].type, 'postponed'); assert.equal(st.read().promises[0].due, st.today());
+  assert.deepEqual(st.apply([{ type: 'correct', id, due: day(st, 9) }]), []);            // nothing changed, so she must not say it did
+});
+test('undo takes back one turn and nothing else', () => live({ mock: true }, async ({ c, post }) => {
+  const st = five(new Store(c.dataDir, c.timezone)); await post('set-voice', { voice: 'aura-2-pandora-en' }); const was = st.read();
+  await post('say', { text: "I'll swim tomorrow" }); await post('set-voice', { voice: 'aura-2-hera-en' }); assert.equal(st.read().promises.length, 6);
+  assert.equal((await post('undo')).status, 200); const now = st.read(); assert.deepEqual([now.promises, now.rows], [was.promises, was.rows]); assert.equal(now.voice, 'aura-2-hera-en'); assert.equal((await post('undo')).status, 409);
+}));
+test('a damaged memory file is set aside and the last good copy used', () => {
+  const st = five(); st.apply([{ type: 'remember', text: 'likes cocoa' }]); fs.writeFileSync(st.file, '{"version":3,"pro'); assert.equal(st.read().promises.length, 5);
+  assert.deepEqual(st.read().facts, ['likes cocoa']); five(st, ['swim']); assert.equal(new Store(path.dirname(st.file), 'UTC').read().promises.length, 6); assert.ok(fs.readdirSync(path.dirname(st.file)).some(f => f.startsWith('memory.damaged-')));
+  st.reset(); assert.deepEqual(fs.readdirSync(path.dirname(st.file)), []);
+});
+test('two quick buttons: both rows keep what she said, and serious ones get no joke', () => live({ mock: true }, async ({ c, post }) => {
+  const st = new Store(c.dataDir, c.timezone); five(st, ['run', 'read', 'visit grandma in hospital']); const [a, b, h] = st.read().promises, hit = (p, outcome = 'kept') => post('say', { text: `I did it: ${p.text}.`, act: { id: p.id, outcome } });
+  await hit(a); await hit(b); assert.ok(st.read().rows.slice(0, 2).every(r => r.comment.length > 2));
+  const r = await hit(h); assert.equal(r.quick, null); assert.equal(st.read().promises[2].status, 'kept'); assert.equal((await post('react', { id: r.react })).message.mood, 'gentle');
+}));
+test('when the AI is down, nothing changes and your words come back', async () => {
+  const b = await brain([500]); try { await live({ openrouterBase: b.base, deepgramBase: b.base }, async ({ c, post }) => { const st = five(new Store(c.dataDir, c.timezone)), was = JSON.stringify(st.read().promises), r = await post('say', { text: "I'll swim tomorrow" }); assert.equal(r.status, 502); assert.equal(r.heard, "I'll swim tomorrow"); assert.match(r.error, /nothing is written down/); assert.equal(JSON.stringify(st.read().promises), was); }); } finally { b.close(); }
+});
+test('three hundred random lives: no promise is ever lost, swapped or doubled', () => {
+  let seed = 42; const rnd = n => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % n;
+  for (let life = 0; life < 300; life++) {
+    const st = new Store(dir(), 'UTC'), truth = new Map(); let n = 0;
+    st.update(s => { // one write per life keeps this fast; apply() is exercised through a stand-in update
+      const real = st.update; st.update = fn => fn(s); st.read = () => s;
+      for (let step = 0; step < 25; step++) {
+        const open = [...truth].filter(([, p]) => p.status === 'open'), pick = open.length ? open[rnd(open.length)] : null, op = rnd(6), before = JSON.stringify(s.rows.filter(r => r.promise !== pick?.[0]));
+        if (op < 2 || !pick) { const text = `chore number ${life}x${n++}`; const [c] = st.apply([{ type: 'add_promise', text, due: day(st, 1 + rnd(5)) }]); truth.set(c.promise, { text, status: 'open', place: [c.sweater, c.slot] }); continue; }
+        const [id, p] = pick;
+        if (op === 2) { st.apply([{ type: 'resolve', id, outcome: 'kept' }]); p.status = 'kept'; }
+        if (op === 3) { st.apply([{ type: 'resolve', id, outcome: 'broken', excuse: 'e' + rnd(3) }]); p.status = 'broken'; }
+        if (op === 4) st.apply([{ type: 'reschedule', id, due: day(st, 9 + step), excuse: 'later' }]);
+        if (op === 5) { p.text += ' fixed'; st.apply([{ type: 'correct', id, text: p.text }]); }
+        assert.equal(JSON.stringify(s.rows.filter(r => r.promise !== id)), before, 'another row changed');
+      }
+      st.update = real; delete st.read;
+    });
+    const s = st.read(); assert.equal(s.promises.length, truth.size); assert.equal(new Set(s.rows.map(r => r.sweater + ':' + r.slot)).size, truth.size); assert.ok(s.rows.every(r => r.slot < 5));
+    for (const [id, p] of truth) { const q = s.promises.find(q => q.id === id), r = s.rows.filter(r => r.promise === id); assert.equal(r.length, 1); assert.deepEqual([q.text, q.status, r[0].text, [r[0].sweater, r[0].slot]], [p.text, p.status, p.text, p.place]); }
+  }
 });

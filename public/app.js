@@ -10,7 +10,7 @@ async function api(path, opts = {}) {
     .catch(() => { throw new Error("I can't reach Auntie. Check your connection, then try again."); });
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && path !== 'login') { const mine = now && !now.guest; showDoor(mine); if (!mine) $('meetError').textContent = 'I have lost your place, dear. Press Meet Auntie to begin again.'; }
-  if (!res.ok) throw new Error(data.error || 'Something went wrong. Try again.');
+  if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong. Try again.'), { heard: data.heard });
   return data;
 }
 const post = (path, data) => api(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data || {}) });
@@ -426,7 +426,7 @@ async function turn(fn, label = 'Auntie is thinking...', quiet = false) {
     if (r?.state) await render(r.state);
     if (!r?.message || r.stats) { unwait(); }
     return r;
-  } catch (e) { $('error').textContent = e.message; unwait(); }
+  } catch (e) { $('error').textContent = e.message; if (e.heard && !$('text').value) $('text').value = e.heard; unwait(); }   // what you said out loud is not lost
   finally { busy = false; $('talkLabel').textContent = 'Tap to talk'; $('room').classList.remove('working'); $('room').removeAttribute('aria-busy'); if (!reveal) $('auntie').classList.remove('thinking'); document.querySelectorAll('#room button').forEach(b => { b.disabled = false; }); }
 }
 
