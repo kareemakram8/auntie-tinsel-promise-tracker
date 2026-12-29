@@ -92,7 +92,7 @@
     <div id="legend" hidden><h2>Every promise becomes a row</h2><ul></ul></div>
     <p id="verdict"></p><p id="tally" aria-live="polite"></p>
     <p id="taphint" hidden>Tap any row for its story.</p>
-    <div id="shelf" hidden><button id="olderSweater" class="quiet" aria-label="Older sweater">Older</button><p id="shelfText"></p><button id="newerSweater" class="quiet" aria-label="Newer sweater">Newer</button></div>
+    <div id="shelf" hidden><button id="olderSweater" class="quiet" aria-label="Older sweater">Older</button><p id="shelfText"></p><button id="newerSweater" class="quiet" aria-label="Newer sweater">Newer</button><button id="allSweaters" class="quiet">See all my sweaters</button></div>
     <div class="actions"><button id="toast">Hear my Christmas toast</button><button id="save" class="quiet">Share my sweater</button></div>
   </section>
   <section id="ledger" aria-label="Your promises">
@@ -126,6 +126,10 @@
   <blockquote id="storySaid"></blockquote>
   <button id="wrong" class="quiet" hidden>She got this wrong</button>
   <div class="actions"><button id="older" class="quiet">Row above</button><button id="newer" class="quiet">Row below</button><button id="storyClose">Close</button></div>
+</dialog>
+<dialog id="closet" aria-labelledby="closetTitle">
+  <h2 id="closetTitle">All my sweaters</h2><p id="closetSum"></p><ul id="closetList"></ul>
+  <div class="actions"><button id="closetClose">Close</button></div>
 </dialog>
 <dialog id="cardbox" aria-labelledby="cardTitle">
   <h2 id="cardTitle">Your sweater, ready to post</h2><img id="cardPic" alt="Your sweater with its ugliness score. It does not show your promises.">

@@ -60,6 +60,23 @@ function pickSweater(s) {
   else if (!drawn || !s.sweaters.some(w => w.n === shown)) shown = s.sweaters.at(-1)?.n ?? 0;
 }
 const browse = step => async () => { const i = now.sweaters.findIndex(w => w.n === shown) + step; if (!now.sweaters[i]) return; shown = now.sweaters[i].n; await render(now); const b = $(step < 0 ? 'olderSweater' : 'newerSweater'); (b.disabled ? $(step < 0 ? 'newerSweater' : 'olderSweater') : b).focus({ preventScroll: true }); };
+// Every sweater at once, newest first. Tap one to put it on the page.
+$('allSweaters').onclick = () => {
+  const { kept, broken, excuse, pending } = now.counts, all = now.sweaters.length;
+  const count = c => [[c.kept, 'kept'], [c.broken, 'broken'], [c.excuse, 'postponed'], [c.pending, 'waiting']].filter(([n]) => n).map(([n, w]) => `${n} ${w}`).join(', ');
+  $('closetSum').textContent = `${all} sweaters, ${kept + broken + excuse + pending} promises: ${count(now.counts)}.`;
+  $('closetList').replaceChildren(...now.sweaters.map((w, i) => {
+    const li = el('li'), b = el('button', 'quiet'), pic = el('img'), done = w.counts.kept + w.counts.broken + w.counts.excuse;
+    const days = now.rows.filter(r => r.sweater === w.n).map(r => now.promises.find(p => p.id === r.promise)?.made || r.day).sort();
+    pic.src = `/api/sweater.svg?n=${w.n}&v=${Date.now()}`; pic.alt = '';
+    b.append(pic, el('b', '', `Sweater ${i + 1}`), el('span', '', done ? `${w.ugliness}% ugly` : 'Just started'), el('span', '', count(w.counts)), el('span', '', days[0] === days.at(-1) ? nice(days[0]) : `${nice(days[0])} to ${nice(days.at(-1))}`));
+    if (w.n === shown) b.setAttribute('aria-current', 'true');
+    b.onclick = async () => { $('closet').close(); shown = w.n; await render(now); $('hang').scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' }); };
+    li.append(b); return li;
+  }).reverse());
+  $('closet').showModal(); $('closet').scrollTop = 0;
+};
+$('closetClose').onclick = () => $('closet').close();
 $('olderSweater').onclick = browse(-1); $('newerSweater').onclick = browse(1);
 
 // Six finished tags fill whole rows. The rest fold away only when there are
