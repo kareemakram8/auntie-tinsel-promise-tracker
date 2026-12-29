@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { loadConfig } from './lib/config.js';
 import { Store, clean } from './lib/store.js';
 import { hear, nag, toast } from './lib/auntie.js';
-import { listen, speak, VOICES, SAMPLE } from './lib/voice.js';
+import { listen, speak, pieces, VOICES, SAMPLE } from './lib/voice.js';
 import { sweater, ugliness, tally } from './lib/sweater.js';
 
 // Everything the page needs is loaded once at startup, so the page and the
@@ -44,6 +44,7 @@ export function createServer(cfg) {
 
   // Asks out loud, and remembers what a "yes" would mean.
   const check = (text, message, doubts = []) => {
+    warm(message);
     before = null; held = { text, at: Date.now() };
     return { unsure: true, heard: text, doubts, message, state: state() };
   };
@@ -60,7 +61,7 @@ export function createServer(cfg) {
     held = null;
     const was = store.read(), out = await hear(cfg, store, text, heard);
     if (out.unclear) return check(out.guess || text, out.message, heard?.doubts);
-    before = { was, last: out.message.id };
+    before = { was, last: out.message.id }; warm(out.message);
     return { ...out, heard: text, state: state() };
   };
 
@@ -114,10 +115,20 @@ export function createServer(cfg) {
     'POST /api/skip-day': async () => { if (!cfg.demo) throw new Oops(404, 'Not found'); before = null; store.update(s => { s.dayOffset++; }); return state(); },
   };
 
-  const play = async (res, text, voice) => {
+  // Keeps the recording, or the one in progress, so asking twice costs once.
+  const record = (text, voice) => {
     const key = `${voice}:${text}`;
-    if (!audio.has(key)) { const mp3 = await speak(cfg, text, voice); if (!mp3) return send(res, 204, 'text/plain', ''); audio.set(key, mp3); if (audio.size > 40) audio.delete(audio.keys().next().value); }
-    return send(res, 200, 'audio/mpeg', audio.get(key));
+    if (!audio.has(key)) {
+      const job = speak(cfg, text, voice); audio.set(key, job); job.catch(() => audio.delete(key));
+      if (audio.size > 80) audio.delete(audio.keys().next().value);
+    }
+    return audio.get(key);
+  };
+  // Start recording the moment she knows what to say.
+  const warm = message => { const v = voiceOf(store.read()); pieces(message.text).slice(0, 2).forEach(p => record(p, v).catch(() => {})); return message; };
+  const play = async (res, text, voice) => {
+    const mp3 = await record(text, voice);
+    return mp3 ? send(res, 200, 'audio/mpeg', mp3) : send(res, 204, 'text/plain', '');
   };
 
   return http.createServer(async (req, res) => {
@@ -144,11 +155,15 @@ export function createServer(cfg) {
       }
       if (!authed(req) && req.method === 'GET' && url.pathname === '/api/state') return json(res, 200, { locked: true });
       if (!authed(req)) throw new Oops(401, 'Who is it?');
-      const speech = req.method === 'GET' && url.pathname.match(/^\/api\/speech\/([0-9a-f]{8})$/);
+      const speech = req.method === 'GET' && url.pathname.match(/^\/api\/speech\/([0-9a-f]{8})(?:\/(\d))?$/);
       if (speech) {
         const m = store.read().messages.find(m => m.id === speech[1] && m.role === 'auntie');
         if (!m) throw new Oops(404, 'Not found');
-        return play(res, m.text, voiceOf(store.read()));
+        const parts = pieces(m.text), n = Number(speech[2] || 0), voice = voiceOf(store.read());
+        if (n >= parts.length) throw new Oops(404, 'Not found');
+        if (parts[n + 1]) record(parts[n + 1], voice).catch(() => {});
+        res.setHeader('x-parts', parts.length);
+        return play(res, parts[n], voice);
       }
       const sample = req.method === 'GET' && url.pathname.startsWith('/api/voice-sample/') && VOICES.find(v => v.id === url.pathname.slice(18));
       if (sample) return play(res, SAMPLE, sample.id);

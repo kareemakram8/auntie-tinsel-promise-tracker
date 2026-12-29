@@ -52,7 +52,7 @@ Round 1: no visible row for a new promise, double rows after postponing, double 
 
 | Suite | Result |
 | --- | --- |
-| Automated (`npm test`) | 32 of 32 passed |
+| Automated (`npm test`) | 33 of 33 passed |
 | Browser, Chromium, desktop and phone size | 42 of 42 passed |
 | Setup with stand-in tools and an old server still running | Passed, waited for the new version |
 | Interruption test with the fix removed | Failed, as it should |
@@ -108,6 +108,10 @@ Limits of this test: it uses synthetic voices and two sentences, and both senten
 ## First real AI test
 
 `agent-check.js` on the Sprite: **17 of 19 passed**. The two failures were a swimming promise given a graduation cap, because of an unclear picture name, and a lost "didn't" that the test sent without the guard the microphone path uses. Reading the passing lines also showed a guess that named an invented person, "again" and "all week" with no history, a broken row called a loose thread, needless "shall I record it?", and "Oh, darling" at the start of most lines. All are addressed by instruction, and repeated openings also by code. The test now has 21 checks covering these. Not yet rerun on the Sprite.
+
+## Voice delay
+
+Reported on the live app: her words appeared, then she spoke after a pause. Replies are now recorded in pieces, starting as soon as she knows what to say, and her words appear with her voice. In a browser test with a simulated slow voice service, the gap fell from 2.6 seconds to none, and her voice started after 0.5 seconds instead of 2.6. Real timings depend on Deepgram and are not yet measured.
 
 ## Still open
 

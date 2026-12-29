@@ -153,22 +153,40 @@ const SAID = { added: c => `New row started: ${c.text}, due ${nice(c.due)}`, alr
 function showChanges(list = []) { $('changes').replaceChildren(...list.map(c => el('li', c.type === 'broken' ? 'bad' : c.type === 'postponed' ? 'slip' : '', SAID[c.type](c)))); }
 
 function show(m) { $('auntie').dataset.mood = m.mood || 'cheerful'; $('caption').textContent = m.toast ? 'I gave a toast in your honour, dear. There was barely a dry eye.' : m.text; }
-let speaking = 0;                                       // only the newest line may play
-const hush = () => { speaking++; player.pause(); };
+let speaking = 0, reveal = null;                        // only the newest line may play
+const hush = () => { speaking++; reveal?.(); player.pause(); $('auntie').classList.remove('talking'); };
+const clip = async (id, n) => {
+  const res = await fetch(`/api/speech/${id}/${n}`);
+  if (res.status === 204) return null;
+  if (!res.ok) throw new Error();
+  return { parts: Number(res.headers.get('x-parts')) || 1, url: URL.createObjectURL(await res.blob()) };
+};
+// Her words appear as she starts to speak, or after a moment if her voice is slow.
 async function say(m) {
-  show(m); hush(); const mine = speaking;
+  hush(); const mine = speaking;
+  $('auntie').classList.add('thinking');
+  const late = setTimeout(() => reveal?.(), 2500);
+  const mineReveal = reveal = () => { clearTimeout(late); if (reveal === mineReveal) reveal = null; $('auntie').classList.remove('thinking'); show(m); };
   try {
-    const res = await fetch('/api/speech/' + m.id);
-    if (res.status === 204) return;
-    if (!res.ok) throw new Error();
-    const clip = await res.blob();
-    if (mine !== speaking) return;                      // you started talking, or she moved on
-    player.src = URL.createObjectURL(clip);
-    await player.play();
-  } catch (e) { if (e?.name === 'AbortError' || mine !== speaking) return; $('error').textContent = "Her voice didn't come through, but you can read what she said."; }
+    let now = clip(m.id, 0);
+    for (let n = 0; now; n++) {
+      const c = await now;
+      if (mine !== speaking) return;                    // you started talking, or she moved on
+      if (!c) return mineReveal();
+      now = n + 1 < c.parts ? clip(m.id, n + 1) : null; now?.catch(() => {});
+      player.src = c.url;
+      const done = new Promise((ok, no) => { player.onended = ok; player.onerror = no; });
+      await player.play();
+      if (n === 0) mineReveal();
+      await done; URL.revokeObjectURL(c.url);
+    }
+  } catch (e) {
+    if (mine !== speaking) return;
+    mineReveal(); $('error').textContent = "Her voice didn't come through, but you can read what she said.";
+  } finally { if (mine === speaking) $('auntie').classList.remove('talking'); }
 }
 player.onplaying = () => $('auntie').classList.add('talking');
-player.onpause = player.onended = () => $('auntie').classList.remove('talking');
+player.onpause = () => { if (!player.ended) $('auntie').classList.remove('talking'); };
 // Phones only allow sound that starts from a tap, so wake the player on one.
 const SILENCE = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
 let awake = false;
@@ -192,11 +210,11 @@ async function turn(fn, label = 'Auntie is thinking...') {
     if (r?.changes) { showChanges(r.changes); $('text').value = ''; }
     if (r?.heard) { $('heard').textContent = `You said: ${r.heard}`; lastHeard = r.heard; }
     $('misheard').hidden = !r?.heard;
-    if (r?.state) await render(r.state);
     if (r?.message && !r.stats) say(r.message);
+    if (r?.state) await render(r.state);
     return r;
   } catch (e) { $('error').textContent = e.message; }
-  finally { busy = false; $('talkLabel').textContent = 'Tap to talk'; $('room').removeAttribute('aria-busy'); $('auntie').classList.remove('thinking'); document.querySelectorAll('#room button').forEach(b => { b.disabled = false; }); }
+  finally { busy = false; $('talkLabel').textContent = 'Tap to talk'; $('room').removeAttribute('aria-busy'); if (!reveal) $('auntie').classList.remove('thinking'); document.querySelectorAll('#room button').forEach(b => { b.disabled = false; }); }
 }
 
 $('door').onsubmit = async e => {

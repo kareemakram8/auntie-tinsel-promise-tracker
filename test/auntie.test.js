@@ -307,3 +307,18 @@ test('she drops a repeated opening, and says short promises back too', () => {
   const c = text => [{ type: 'added', text, due: '2026-12-30' }];
   assert.match(readBack(c('go for a run'), 'How lovely.', '2026-12-29'), /go for a run, tomorrow/); assert.equal(readBack(c('clean the kitchen'), 'A kitchen promise!', '2026-12-29'), '');
 });
+test('she speaks in pieces, starting before the page asks', async () => {
+  const { pieces } = await import('../lib/voice.js');
+  assert.deepEqual(pieces('Well! You did it. A row of phones for you, dear.'), ['Well! You did it.', 'A row of phones for you, dear.']); assert.deepEqual(pieces('No full stop'), ['No full stop']);
+  const long = 'One fine sentence here. '.repeat(30).trim(); assert.equal(pieces(long).join(' '), long); assert.ok(pieces(long).every(p => p.length < 250)); assert.ok(pieces('He said "yes." Then he left the room.').join(' ').includes('"yes."'));
+  _reset(); const spoken = [];
+  const gate = http.createServer(async (q, r) => { const b = []; for await (const c of q) b.push(c); const j = JSON.parse(Buffer.concat(b));
+    if (q.url.includes('/speak')) { spoken.push(j.text); r.setHeader('content-type', 'audio/mpeg'); return r.end(j.text); }
+    r.setHeader('content-type', 'application/json'); r.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(say('That is a fine idea. I shall hold you to it.')) } }] })); });
+  const g = await up(gate);
+  try { await live({ deepgramBase: g, openrouterBase: g }, async ({ u, h, post }) => {
+    const o = await post('say', { text: 'hello' }); for (let i = 0; i < 40 && spoken.length < 2; i++) await new Promise(k => setTimeout(k, 10)); assert.equal(spoken.length, 2);
+    const a = await fetch(`${u}/api/speech/${o.message.id}/0`, { headers: h }); assert.equal(a.headers.get('x-parts'), '2'); assert.equal(await a.text(), 'That is a fine idea.');
+    assert.equal(await (await fetch(`${u}/api/speech/${o.message.id}/1`, { headers: h })).text(), 'I shall hold you to it.'); assert.equal((await fetch(`${u}/api/speech/${o.message.id}/2`, { headers: h })).status, 404); assert.equal(spoken.length, 2);
+  }); } finally { gate.close(); _reset(); }
+});
