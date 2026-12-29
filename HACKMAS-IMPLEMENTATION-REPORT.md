@@ -1,88 +1,104 @@
 # Hack-mas implementation report
 
-Date: December 29, 2026. Branch: `hackmas-polish`. **Not deployed.** The live Sprite still runs `main`.
+Updated December 29, 2026. Round 1 is merged into `main`. Round 2 is on the branch `hackmas-round-2` and is **not deployed**.
+
+## Initial audit
+
+The design is sound: a small Node server with no dependencies, a JSON memory on the Sprite's disk, a model that can only propose changes, and code that checks them. The weak points were reliability around updates and dates, how she handles unclear speech, and a sweater that did not show what promises were about.
+
+## Confirmed bugs, all fixed
+
+Round 2 (the first four were reproduced before fixing):
+
+1. An old server could serve a newer page, causing `s.rows.find is not a function`. Files are now loaded at startup, setup waits for the exact new version, and open pages reload themselves.
+2. "Later" failed on a promise due tomorrow.
+3. Moving a promise earlier counted as a postponement.
+4. Playing one of several voicemails marked all of them as heard.
+5. A late voice reply could start playing while you were talking.
+6. If a check-in failed after "Skip to tomorrow", the page did not show the new day.
+7. A failure in the microphone meter could have stopped recording.
+
+Round 1: no visible row for a new promise, double rows after postponing, double voicemails, claims about refused actions, undo wiping a voicemail, processes overwriting each other, and no way to correct an old mishearing.
+
+## Improvements
+
+- **Voice:** she asks "Did you say...?" out loud, offers her best guess, and accepts a spoken yes or no. Small words no longer trigger a question. Talking interrupts her.
+- **Memory and personality:** streaks, repeated excuses, repeat promises and past check-ins are worked out by code and given to her. She gets more dramatic each time she has to ask again.
+- **Sweater:** the share button now makes a 1080x1350 card with the score and a verdict. It shows counts only, never promise text.
+- **Check-ins:** voicemails play one at a time, oldest first, and the browser tab shows a count.
+
+## New features, and what was left out
+
+| Idea | Value | Effort | Risk | Decision |
+| --- | --- | --- | --- | --- |
+| Promise-specific designs | High | Medium | Low | **Built**, 11 pictures |
+| Pick her voice | High for Deepgram | Small | Low | **Built**, 4 voices |
+| Bribes | Medium | Medium | Medium | Left out: weakens "she never forgets" |
+| Phone notifications | Medium | Large | High | Left out: permissions and delivery vary by phone |
+| Family mode | Medium | Large | High | Left out: changes logins and stored data |
 
 ## Hack-mas requirements
 
 | Requirement | Status | Evidence |
 | --- | --- | --- |
-| Runs on a Sprite | Verified for `main` | Setup output from the Sprite; the public page answers |
-| Uses a Sprites connector | Verified for `main` | Setup found the Deepgram and OpenRouter connectors connected, and real calls to both worked |
-| Keys stay off the Sprite | Verified in code and setup output | No key in the repo, its history or the service settings; a test checks that no `Authorization` header is sent |
-| Personal agent that takes actions | Verified | The real model recorded a promise during setup |
-| Memory persists | Partly verified | Survives a killed and restarted server in tests; a real Sprite restart is untested |
-| Proactive follow-up | Partly verified | Check-in logic is tested; the daily schedule on the Sprite is unconfirmed |
-
-## Changes
-
-1. **Pending rows.** A promise casts on an unfinished row at once. That same row becomes lovely, ugly or loose-threaded. One row per promise.
-2. **Safer listening.** Low-confidence audio, or words that make an odd promise, are held for correction and save nothing. The page names the doubtful words and shows a live microphone level.
-3. **Row stories.** Tap a row, or use the keyboard, to see the promise, dates, status, excuses and Auntie's comment.
-4. **Knitting animation.** Rows appear stitch by stitch. Kept rows sparkle, broken rows are knitted furiously and shake, postponed rows drop threads. Off with reduced motion.
-5. **Personality.** She sees her recent lines and is told not to repeat them, and to mention only recorded memories.
-6. **Christmas toast.** Covers the last seven days. Code counts the numbers. A speech containing a number that isn't in the records is rejected and replaced by a plain one.
-7. **Page.** Starter suggestions, clear confirmations, "Did it / Didn't / Later" buttons, status messages, better errors, and the sweater moved up on phones.
-
-## Bugs fixed
-
-- A new promise did not change the sweater.
-- Postponing and then resolving a promise made two rows.
-- Two check-ins at the same moment could leave two voicemails, and a failed one was not retried that day.
-- She could claim to have recorded something that was refused.
-- Undo could wipe a newer voicemail.
-- The web server and the scheduled job could overwrite each other's changes.
-- There was no way to correct or remove a misheard promise later.
-
-## Files
-
-Changed: `lib/auntie.js`, `lib/gateway.js`, `lib/store.js`, `lib/sweater.js`, `lib/voice.js`, `server.js`, `public/app.js`, `public/index.html`, `public/style.css`, `test/auntie.test.js`, `README.md`, `SETUP.md`, `docs/preview.png`.
-Added: `voice-check.js`, this report. No new dependencies.
+| Runs on a Sprite | Verified for an earlier `main` | Setup output from the Sprite |
+| Genuine Sprites connector | Verified for an earlier `main` | Real Deepgram and OpenRouter calls through the gateway |
+| Credentials stay in the gateway | Verified in code | No key in the repo or service settings; a test checks no `Authorization` header is sent |
+| Takes real actions | Verified for an earlier `main` | The real model recorded a promise |
+| Memory persists | Partly | Survives a killed server in tests; a Sprite restart is untested |
+| Scheduled behaviour | Partly | Logic tested; the real schedule is unconfirmed |
 
 ## Tests executed
 
 | Suite | Result |
 | --- | --- |
-| Automated (`npm test`) | 18 of 18 passed |
-| Browser, Chromium, desktop and phone size | 31 of 31 checks passed |
-| Data written by `main`, opened by this branch | Upgraded with no rows, promises or messages lost |
+| Automated (`npm test`) | 26 of 26 passed |
+| Browser, Chromium, desktop and phone size | 38 of 38 passed |
+| Setup with stand-in tools and an old server still running | Passed, waited for the new version |
+| Interruption test with the fix removed | Failed, as it should |
 
-These ran with stand-in Deepgram and OpenRouter replies. The browser console showed only the expected 401 before login and failures the tests caused on purpose. The server logged no errors.
+All of these used stand-in AI and speech replies.
 
 ### Not executed
 
-- This branch on the real Sprite, with the real model and voices
-- `voice-check.js` against real Deepgram (accents, speed, noise), or a real person's voice
-- Her humour and memory use over a long real conversation
-- Hearing the audio play, a real phone, Safari or Firefox
+- Round 2 on the real Sprite, with the real model and voices
+- `agent-check.js` and `voice-check.js` against the real services. Accents, speed and noise are therefore **untested**
+- A real person's voice, audible playback, a real phone, Safari or Firefox
 - A denied microphone permission (a missing microphone was tested)
 - A real Sprite restart and the real daily schedule
+
+## Files
+
+Added in round 2: `lib/motifs.js`, `agent-check.js`, `docs/share-card.png`. Changed: `lib/auntie.js`, `lib/store.js`, `lib/sweater.js`, `lib/voice.js`, `public/*`, `server.js`, `setup.sh`, `test/auntie.test.js`, `README.md`, `SETUP.md`, `docs/preview.png`. No new dependencies.
 
 ## Remaining issues
 
 - A confident mishearing that still makes a sensible promise can get through. "That's not what I said" takes it back.
-- The toast check catches wrong numbers, not every possible wrong word.
-- The sweater shows the latest 26 rows. Older rows open with "Row above".
+- The toast check catches wrong numbers, not every wrong word.
+- The sweater shows the latest 26 rows.
 - Twenty wrong passcodes in ten minutes block new logins for everyone. Log in before a live demo.
-- Rows that the old version made for a postponed promise stay as separate rows.
 
-## Deploy (only after approval)
-
-After the branch is merged into `main`, from your computer:
+## Deploy (only after approval and merging)
 
 ```
 fly sprites exec -s auntie-tinsel -- git -C /home/sprite/auntie-tinsel-promise-tracker pull
 fly sprites exec -s auntie-tinsel -- bash -l /home/sprite/auntie-tinsel-promise-tracker/setup.sh --auto
 ```
 
-The first change to her memory saves a copy as `~/.auntie-tinsel/memory.v1-backup.json`. "Start over" deletes that copy too.
+Then check the real services:
 
-To go back, inside the Sprite: `git checkout 29e6d20`, copy the backup over `memory.json`, then `sprite-env services restart auntie`. Promises made since the upgrade would be lost.
+```
+fly sprites exec -s auntie-tinsel -- /usr/local/share/mise/shims/node /home/sprite/auntie-tinsel-promise-tracker/agent-check.js
+fly sprites exec -s auntie-tinsel -- /usr/local/share/mise/shims/node /home/sprite/auntie-tinsel-promise-tracker/voice-check.js
+```
 
-## Suggested demo (60 seconds)
+To undo round 2, inside the Sprite: `git checkout 21383a1`, then `sprite-env services restart auntie`. Memory stays as it is.
 
-1. "I'll go for a run and call my brother tomorrow." Two unfinished rows appear.
-2. Skip to tomorrow and play the voicemail.
-3. "I called my brother." The lovely row knits itself.
-4. "I didn't run, it was too windy." Neon, googly eyes, shake.
-5. Tap the ugly row to show the excuse she kept.
-6. Finish on the Christmas toast and the sweater.
+## Recommended demo (60 seconds)
+
+1. "Auntie, I'll go for a run and call my brother tomorrow." Two unfinished rows appear.
+2. Skip to tomorrow. Play her voicemail.
+3. "I called my brother." A row of little phones knits itself and sparkles.
+4. "I didn't run, it was too windy." Upside-down shoes, neon, googly eyes, shake.
+5. Promise the run again, and let her quote the wind.
+6. End on the Christmas toast, then the share card.

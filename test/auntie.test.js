@@ -64,7 +64,7 @@ test('full voice turn through fake connectors, with no credentials sent', async 
     assert.equal(out.state.promises[0].text, 'call my brother');
     assert.equal(await (await fetch(u + '/api/speech/' + out.message.id, { headers: { cookie } })).text(), 'mp3!');
     const undo = () => fetch(u + '/api/undo', { method: 'POST', headers: { ...h, cookie } });
-    const undone = await (await undo()).json(); assert.equal(undone.state.promises.length, 0); assert.equal(undone.state.messages.length, 0); assert.equal((await undo()).status, 409);
+    const undone = await (await undo()).json(); assert.equal(undone.state.promises.length, 0); assert.equal(undone.state.messages.length, 1); // only her first "Did you say...?" assert.equal((await undo()).status, 409);
     assert.ok(seen.every(x => !x.auth)); assert.ok(seen.some(x => x.url.startsWith('/or/api/v1')));
   } finally { gate.close(); srv.close(); _reset(); }
 });
@@ -197,4 +197,51 @@ test('voice check script runs and grades answers', async () => {
     assert.equal(Buffer.concat(b).toString('latin1', 0, 4), 'RIFF'); n++; r.setHeader('content-type', 'application/json');
     r.end(JSON.stringify({ results: { channels: [{ alternatives: [{ transcript: n % 2 ? 'I will call my brother tomorrow' : 'I will pull back', confidence: n % 4 ? 0.99 : 0.4 }] }] } })); });
   try { const out = await run(cfg({ deepgramBase: await up(gate) }), () => {}); assert.equal(out.right + out.caught + out.missed, 40); assert.ok(out.right && out.caught && out.missed); assert.equal(distort(new Int16Array(100), 2, 0).length, 50); } finally { gate.close(); _reset(); }
+});
+const live = async (o, fn) => { const c = cfg(o), srv = createServer(c), u = await up(srv), h = { 'x-auntie': '1' };
+  try { h.cookie = (await fetch(u + '/api/login', { method: 'POST', headers: h, body: '{"passcode":"cocoa"}' })).headers.get('set-cookie').split(';')[0];
+    await fn({ c, u, h, post: async (x, b = {}) => { const r = await fetch(u + '/api/' + x, { method: 'POST', headers: h, body: JSON.stringify(b) }); return { status: r.status, ...await r.json() }; } }); } finally { srv.close(); } };
+
+test('sooner is a correction, later is a postponement', () => {
+  const st = new Store(dir(), 'UTC'); st.apply([{ type: 'add_promise', text: 'run', due: day(st, 1), picture: 'shoe' }]); const id = st.read().promises[0].id;
+  assert.equal(st.apply([{ type: 'reschedule', id, due: day(st, 5) }])[0].type, 'postponed');
+  assert.equal(st.apply([{ type: 'reschedule', id, due: day(st, 2) }])[0].type, 'corrected');
+  const p = st.read().promises[0]; assert.equal(p.slips, 1); assert.equal(p.due, day(st, 2)); assert.equal(st.read().rows[0].picture, 'shoe');
+  st.apply([{ type: 'add_promise', text: 'hop', picture: '<svg>' }]); assert.equal(st.read().rows[1].picture, '');
+});
+test('two voicemails: hearing one keeps the other', () => live({ mock: true }, async ({ c, post }) => {
+  const st = new Store(c.dataDir, c.timezone), a = st.say('auntie', 'one', { voicemail: true, unread: true }); st.say('auntie', 'two', { voicemail: true, unread: true });
+  assert.deepEqual((await post('read', { id: a.id })).messages.filter(m => m.unread).map(m => m.text), ['two']);
+}));
+test('"yes" accepts her guess, "no" drops it, and a late yes does nothing', () => live({ mock: true }, async ({ post }) => {
+  let r = await post('say', { text: 'I will pull back tomorrow' }); assert.equal(r.unsure, true); assert.match(r.heard, /call my brother/); assert.equal(r.state.promises.length, 0);
+  r = await post('say', { text: 'No.' }); assert.equal(r.state.promises.length, 0); assert.match(r.message.text, /Say it again/);
+  r = await post('say', { text: 'yes' }); assert.equal(r.state.promises.length, 0);
+  await post('say', { text: 'I will pull back tomorrow' }); r = await post('say', { text: "Yes, that's right!" }); assert.match(r.state.promises[0].text, /call my brother/); assert.equal(r.state.rows.length, 1);
+}));
+test('voices: only listed ones, kept after starting over', () => live({ mock: true }, async ({ u, h, post }) => {
+  assert.equal((await post('set-voice', { voice: 'evil' })).status, 400); const v = (await post('set-voice', { voice: 'aura-2-pandora-en' })); assert.equal(v.voice, 'aura-2-pandora-en');
+  assert.equal((await post('reset')).voice, 'aura-2-pandora-en'); assert.equal((await fetch(u + '/api/voice-sample/nope', { headers: h })).status, 404);
+}));
+test('page and server always match, and say which version they are', () => live({ mock: true }, async ({ u, post }) => {
+  const f = new URL('../public/app.js', import.meta.url), was = fs.readFileSync(f); const build = (await (await fetch(u + '/healthz')).text()).split(' ')[1];
+  try { fs.writeFileSync(f, 'changed on disk'); assert.equal(await (await fetch(u + '/app.js')).text(), was.toString()); } finally { fs.writeFileSync(f, was); }
+  assert.match(build, /^[0-9a-f]{10}$/); assert.equal((await post('read')).build, build);
+}));
+test('patterns come only from records', () => {
+  const st = new Store(dir(), 'UTC'); assert.deepEqual(st.patterns(), []);
+  for (let i = 0; i < 2; i++) { st.apply([{ type: 'add_promise', text: 'run' }]); st.apply([{ type: 'resolve', id: st.read().promises.at(-1).id, outcome: 'broken', excuse: 'Too windy' }]); }
+  st.apply([{ type: 'add_promise', text: 'Run!' }]); st.claimNag(); st.update(s => { s.dayOffset++; }); assert.equal(st.claimNag()[0].times, 2);
+  const t = st.patterns().join('\n'); assert.match(t, /Last 2 results in a row: broken/); assert.match(t, /0 kept, 2 broken/); assert.match(t, /Excuse used 2 times: "Too windy"/); assert.match(t, /asked about "Run!" 2 times/);
+});
+test('small words do not trigger a question, important ones do', async () => {
+  const { listen } = await import('../lib/voice.js'); let words; _reset();
+  const gate = http.createServer(async (q, r) => { for await (const _ of q); r.setHeader('content-type', 'application/json'); r.end(JSON.stringify({ results: { channels: [{ alternatives: [{ transcript: 'x', confidence: 0.93, words }] }] } })); });
+  const c = cfg({ deepgramBase: await up(gate) }), W = (word, confidence) => ({ word, confidence });
+  try { words = [W("i'll", 0.3), W('call', 0.95)]; assert.equal((await listen(c, Buffer.alloc(9), 'audio/wav')).unsure, false);
+    words = [W('call', 0.4), W('brother', 0.9)]; assert.deepEqual((await listen(c, Buffer.alloc(9), 'audio/wav')).doubts, ['call']); } finally { gate.close(); _reset(); }
+});
+test('agent check script runs every scenario', async () => {
+  const { run } = await import('../agent-check.js'), b = await brain([say('Hello dear')]); const lines = [];
+  try { const r = await run(cfg({ openrouterBase: b.base }), l => lines.push(l)); assert.equal(r.n, 15); assert.ok(r.passed < r.n); assert.ok(lines.every(l => !/is not a function|not defined/.test(l)), lines.join('\n')); } finally { b.close(); }
 });

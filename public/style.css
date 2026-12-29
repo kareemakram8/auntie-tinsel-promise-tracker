@@ -28,6 +28,7 @@ main{display:grid;grid-template:"chat sweater" auto "ledger sweater" 1fr/minmax(
 .quick{grid-column:1/-1;display:flex;gap:8px}.quick button{background:#e9d8b4;color:var(--ink);font-size:.88rem;padding:.45em 1em;min-height:36px}
 .late,.broken .when{color:var(--red)}.kept .when{color:#1f6b4a}
 #changes{list-style:none;margin:0;padding:0}#changes li{background:#e4efd9;color:#174a3c;border-radius:10px;padding:7px 12px;margin-top:6px;font-weight:700;overflow-wrap:anywhere}#changes .bad{background:#fbdcd8;color:#8c1626}#changes .slip{background:#efe3c8;color:#5c4520}
+#confirm{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}#voiceList{list-style:none;padding:0;margin:12px 0}#voiceList li{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:2px dashed #dcc9a3}#voiceList span{flex:1}#voiceList b{display:block}#voiceError{color:var(--red);font-weight:700;margin:0 0 8px}
 #hints p{margin:0 0 6px}#hints button{background:#e9d8b4;color:var(--ink);font-size:.9rem;margin:0 6px 6px 0}.quiet{background:#e9d8b4;color:var(--ink)}
 .actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}#taphint{margin:-8px 0 14px}
 .hit{cursor:pointer}.hit:hover{fill:#ffffff2e}.hit:focus-visible{outline:none;stroke:var(--gold);stroke-width:6}

@@ -37,9 +37,11 @@ fs.writeFileSync(f,JSON.stringify(c,null,2),{mode:0o600});'
 node check.js
 sprite-env services delete auntie >/dev/null 2>&1 || true
 sprite-env services create auntie --cmd "$(command -v node)" --args "$PWD/server.js" --dir "$PWD" --env "DATA_DIR=$DATA" --http-port 8080
-for i in 1 2 3 4 5 6 7 8 9 10; do
-  if curl -fsS http://localhost:8080/healthz >/dev/null 2>&1; then echo "Auntie is up."; break; fi
-  [ "$i" -lt 10 ] || { echo "Auntie did not start. Recent log:"; tail -n 30 /.sprite/logs/services/auntie.log || true; exit 1; }
+# Wait for this exact version, not an older one that is still shutting down.
+WANT="ok $(node server.js --build)"
+for i in $(seq 1 20); do
+  if [ "$(curl -fsS http://localhost:8080/healthz 2>/dev/null)" = "$WANT" ]; then echo "Auntie is up."; break; fi
+  [ "$i" -lt 20 ] || { echo "The new Auntie did not start. Recent log:"; tail -n 30 /.sprite/logs/services/auntie.log || true; exit 1; }
   sleep 1
 done
 echo "Schedule command to use:  $(command -v node) $PWD/nag.js"

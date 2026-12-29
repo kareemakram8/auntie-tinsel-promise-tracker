@@ -23,6 +23,10 @@ your voice -> web page -> Sprite (Node server, no dependencies)
 - **Acts on her own.** A scheduled run finds promises that are due and leaves you a voicemail.
 - **Checks the model's work.** The model can only propose changes. `lib/store.js` validates each one, and if none is accepted she says so instead of pretending.
 - **Asks when she mishears.** Unclear audio or odd sentences are held for you to correct, and nothing is saved until you do.
+- **Checks out loud.** "Did you mean you'll call your brother?" You can just answer yes or no.
+- **Knits what it was about.** A run becomes running shoes, a call becomes a phone. Break it and they tumble upside down through the neon.
+- **Lets you pick her voice.** Four Deepgram voices, with samples.
+- **Notices patterns.** Streaks, repeated excuses and repeat offences are worked out from her records, not guessed.
 - **Tells the story of every row.** Tap one to see the promise, dates, excuses and what she said.
 - **Gives a Christmas toast.** She sums up your last seven days. The numbers are counted by code, not by the model.
 - **Private by default.** The page needs a passcode, and a daily limit caps spending.

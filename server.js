@@ -6,11 +6,16 @@ import { fileURLToPath } from 'node:url';
 import { loadConfig } from './lib/config.js';
 import { Store, clean } from './lib/store.js';
 import { hear, nag, toast } from './lib/auntie.js';
-import { listen, speak } from './lib/voice.js';
+import { listen, speak, VOICES, SAMPLE } from './lib/voice.js';
 import { sweater, ugliness, tally } from './lib/sweater.js';
 
+// Everything the page needs is loaded once at startup, so the page and the
+// server behind it are always the same version. BUILD names that version.
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'] };
+const PAGE = Object.fromEntries(Object.entries(FILES).map(([url, [f, type]]) => [url, [fs.readFileSync(path.join(PUBLIC, f)), type]]));
+export const BUILD = crypto.createHash('sha256').update(['server.js', ...['lib', 'public'].flatMap(d => fs.readdirSync(path.join(ROOT, d)).sort().map(f => path.join(d, f)))].map(f => fs.readFileSync(path.join(ROOT, f))).join('\0')).digest('hex').slice(0, 10);
 class Oops extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 
 export function createServer(cfg) {
@@ -21,20 +26,38 @@ export function createServer(cfg) {
   const session = mac('session:' + cfg.passcode);
   const authed = req => (req.headers.cookie || '').split(/;\s*/).some(c => c.startsWith('auntie=') && same(c.slice(7), session));
   let fails = [];                                  // recent wrong passcodes, all visitors
-  const audio = new Map();                         // message id -> mp3
+  const audio = new Map();                         // voice and words -> mp3
   let queue = Promise.resolve();                   // one conversation turn at a time
   let before = null;                               // { was, last }: memory before the last turn, for undo
   const inTurn = fn => (queue = queue.then(fn, fn));
 
+  const voiceOf = s => VOICES.some(v => v.id === s.voice) ? s.voice : cfg.voice;
+  let held = null;                                 // words waiting for your yes: { text, at }
+
   const state = () => {
     const s = store.read();
-    return { today: store.today(s), demo: cfg.demo, mock: cfg.mock, promises: s.promises, facts: s.facts, messages: s.messages.slice(-40), rows: s.rows, ugliness: ugliness(s.rows), counts: tally(s.rows) };
+    return { build: BUILD, voice: voiceOf(s), voices: VOICES, today: store.today(s), demo: cfg.demo, mock: cfg.mock, promises: s.promises, facts: s.facts, messages: s.messages.slice(-40), rows: s.rows, ugliness: ugliness(s.rows), counts: tally(s.rows) };
   };
   const spend = () => { if (!store.spend(cfg.dailyLimit)) throw new Oops(429, "Auntie has talked herself hoarse for today. She'll be back tomorrow."); };
 
-  const converse = async (text, spoken) => {
-    const was = store.read(), out = await hear(cfg, store, text, spoken);
-    if (out.unclear) { before = null; return { ...out, unsure: true, heard: text, state: state() }; }
+  // Asks out loud, and remembers what a "yes" would mean.
+  const check = (text, message, doubts = []) => {
+    before = null; held = { text, at: Date.now() };
+    return { unsure: true, heard: text, doubts, message: message || store.say('auntie', `My hearing aid whistled, dear. Did you say: "${text.replace(/[.!?]+$/, '')}"?`, { mood: 'suspicious' }), state: state() };
+  };
+  // A plain yes or no to "Did you say...?"
+  const answered = text => {
+    if (!held || Date.now() - held.at > 3e5) return null;
+    const answer = text.toLowerCase().replace(/[^a-z' ]/g, '').trim();
+    if (/^(yes|yeah|yep|yup|correct|exactly|right|that's right|that's it)( (yes|please|auntie|dear|that's right|i did|exactly))*$/.test(answer)) return converse(held.text);
+    if (!/^(no|nope|nah)( (no|auntie|that's not right|i didn't))*$/.test(answer)) return null;
+    held = null;
+    return { message: store.say('auntie', 'Never mind me, then. Say it again, nice and slowly.', { mood: 'gentle' }), state: state() };
+  };
+  const converse = async (text, spoken, doubts) => {
+    held = null;
+    const was = store.read(), out = await hear(cfg, store, text, spoken, doubts);
+    if (out.unclear) return check(out.guess || text, out.message);
     before = { was, last: out.message.id };
     return { ...out, heard: text, state: state() };
   };
@@ -46,7 +69,7 @@ export function createServer(cfg) {
     'POST /api/say': async req => {
       const text = clean(JSON.parse(await body(req, 1e4)).text, 1000);
       if (!text) throw new Oops(400, 'Say something, dear.');
-      return inTurn(async () => { spend(); return converse(text); });
+      return inTurn(async () => { spend(); return answered(text) || converse(text); });
     },
     'POST /api/voice': async req => {
       const type = req.headers['content-type'] || '';
@@ -58,7 +81,9 @@ export function createServer(cfg) {
         const heard = await listen(cfg, clip, type, store.read().promises.filter(p => p.status === 'open').map(p => p.text));
         const text = clean(heard.text, 1000);
         if (!text) throw new Oops(422, "I couldn't make that out. Speak up, dear.");
-        if (heard.unsure) return { unsure: true, heard: text, doubts: heard.doubts };
+        const reply = answered(text);
+        if (reply) return reply;
+        if (heard.unsure) return check(text, null, heard.doubts);
         return converse(text, true);
       });
     },
@@ -78,9 +103,20 @@ export function createServer(cfg) {
       spend(); before = null;
       return { ...(await toast(cfg, store, ugliness(store.read().rows))), state: state() };
     }),
-    'POST /api/read': async () => { store.update(s => s.messages.forEach(m => { delete m.unread; })); return state(); },
-    'POST /api/reset': async () => inTurn(async () => { const { usage } = store.read(); store.reset(); store.update(s => { s.usage = usage; }); audio.clear(); before = null; return state(); }),
+    'POST /api/read': async req => { const { id } = JSON.parse(await body(req, 1e3) || '{}'); store.update(s => s.messages.forEach(m => { if (m.id === id) delete m.unread; })); return state(); },
+    'POST /api/set-voice': async req => {
+      const { voice } = JSON.parse(await body(req, 1e3));
+      if (!VOICES.some(v => v.id === voice)) throw new Oops(400, 'I do not have that voice, dear.');
+      store.update(s => { s.voice = voice; }); return state();
+    },
+    'POST /api/reset': async () => inTurn(async () => { const { usage, voice } = store.read(); store.reset(); store.update(s => { s.usage = usage; if (voice) s.voice = voice; }); audio.clear(); before = held = null; return state(); }),
     'POST /api/skip-day': async () => { if (!cfg.demo) throw new Oops(404, 'Not found'); before = null; store.update(s => { s.dayOffset++; }); return state(); },
+  };
+
+  const play = async (res, text, voice) => {
+    const key = `${voice}:${text}`;
+    if (!audio.has(key)) { const mp3 = await speak(cfg, text, voice); if (!mp3) return send(res, 204, 'text/plain', ''); audio.set(key, mp3); if (audio.size > 40) audio.delete(audio.keys().next().value); }
+    return send(res, 200, 'audio/mpeg', audio.get(key));
   };
 
   return http.createServer(async (req, res) => {
@@ -89,8 +125,8 @@ export function createServer(cfg) {
     res.setHeader('referrer-policy', 'no-referrer');
     res.setHeader('content-security-policy', "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; media-src 'self' blob: data:; frame-ancestors 'none'");
     try {
-      if (req.method === 'GET' && FILES[url.pathname]) { const [f, t] = FILES[url.pathname]; res.setHeader('cache-control', 'no-cache'); return send(res, 200, t, fs.readFileSync(path.join(PUBLIC, f))); }
-      if (req.method === 'GET' && url.pathname === '/healthz') return send(res, 200, 'text/plain', 'ok');
+      if (req.method === 'GET' && PAGE[url.pathname]) { const [data, t] = PAGE[url.pathname]; res.setHeader('cache-control', 'no-cache'); return send(res, 200, t, data); }
+      if (req.method === 'GET' && url.pathname === '/healthz') return send(res, 200, 'text/plain', `ok ${BUILD}`);
       res.setHeader('cache-control', 'no-store');
       // Blocks other websites from posting on the user's behalf.
       if (req.method === 'POST' && req.headers['x-auntie'] !== '1') throw new Oops(403, 'Forbidden');
@@ -108,9 +144,10 @@ export function createServer(cfg) {
       if (speech) {
         const m = store.read().messages.find(m => m.id === speech[1] && m.role === 'auntie');
         if (!m) throw new Oops(404, 'Not found');
-        if (!audio.has(m.id)) { const mp3 = await speak(cfg, m.text); if (!mp3) return send(res, 204, 'text/plain', ''); audio.set(m.id, mp3); if (audio.size > 40) audio.delete(audio.keys().next().value); }
-        return send(res, 200, 'audio/mpeg', audio.get(m.id));
+        return play(res, m.text, voiceOf(store.read()));
       }
+      const sample = req.method === 'GET' && url.pathname.startsWith('/api/voice-sample/') && VOICES.find(v => v.id === url.pathname.slice(18));
+      if (sample) return play(res, SAMPLE, sample.id);
       const route = routes[`${req.method} ${url.pathname}`];
       if (!route) throw new Oops(404, 'Not found');
       const out = await route(req, res);
@@ -130,7 +167,8 @@ async function body(req, max) {
   return Buffer.concat(parts);
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === '--build') console.log(BUILD);
+else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const cfg = loadConfig();
   createServer(cfg).listen(cfg.port, '0.0.0.0', () => console.log(`Auntie Tinsel is up on port ${cfg.port}${cfg.mock ? ' (mock mode)' : ''}`));
 }

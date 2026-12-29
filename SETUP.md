@@ -70,6 +70,10 @@ Inside the Sprite: `git pull && sprite-env services restart auntie`
 
 Inside the Sprite: `node voice-check.js`. It tests four accents, three speeds and two noise levels with 48 small paid Deepgram calls, and doesn't touch your promises.
 
+## Check how the real AI behaves
+
+Inside the Sprite: `node agent-check.js`. It runs 15 conversations with the real model in a throwaway memory, with about 15 small paid calls.
+
 ## Settings
 
 Edit `~/.auntie-tinsel/config.json` in the Sprite, then restart: `model`, `voice`, `timezone`, `dailyLimit` (turns per day, default 200), `demo`.
