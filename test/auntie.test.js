@@ -249,7 +249,7 @@ test('small words do not trigger a question, important ones do', async () => {
 });
 test('agent check script runs every scenario', async () => {
   const { run } = await import('../agent-check.js'), b = await brain([say('Hello dear')]); const lines = [];
-  try { const r = await run(cfg({ openrouterBase: b.base }), l => lines.push(l)); assert.equal(r.n, 24); assert.ok(r.passed < r.n); assert.ok(lines.every(l => !/is not a function|not defined/.test(l)), lines.join('\n')); } finally { b.close(); }
+  try { const r = await run(cfg({ openrouterBase: b.base }), l => lines.push(l)); assert.equal(r.n, 33); assert.ok(r.passed < r.n); assert.ok(lines.every(l => !/is not a function|not defined/.test(l)), lines.join('\n')); } finally { b.close(); }
 });
 test('a promise heard by voice is always said back', async () => {
   const b = await brain([say('Lovely, dear.', [{ type: 'add_promise', text: 'call my mother', due: '' }])]), c = cfg({ openrouterBase: b.base });
