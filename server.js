@@ -6,7 +6,9 @@ import { fileURLToPath } from 'node:url';
 import { loadConfig } from './lib/config.js';
 import { Store, clean } from './lib/store.js';
 import { hear, nag, toast } from './lib/auntie.js';
-import { listen, speak, pieces, VOICES, SAMPLE } from './lib/voice.js';
+import { gzipSync } from 'node:zlib';
+import { story, LINES } from './lib/story.js';
+import { listen, speak, pieces, key, VOICES, SAMPLE, HEARING } from './lib/voice.js';
 import { sweater, scrap, ugliness, tally } from './lib/sweater.js';
 
 // Everything the page needs is loaded once at startup, so the page and the
@@ -23,7 +25,12 @@ class Oops extends Error { constructor(status, msg) { super(msg); this.status = 
 
 export function createServer(cfg) {
   if (!cfg.passcode) throw new Error('No passcode set. Run setup.sh, or set PASSCODE.');
-  const store = new Store(cfg.dataDir, cfg.timezone);
+  // `real` is your sweater. Practice has a memory of its own, so rehearsing,
+  // skipping days and starting over can never touch it.
+  const real = new Store(cfg.dataDir, cfg.timezone), practiceDir = path.join(cfg.dataDir, 'practice'), flag = path.join(cfg.dataDir, 'practice-on');
+  fs.mkdirSync(practiceDir, { recursive: true, mode: 0o700 });
+  const practice = new Store(practiceDir, cfg.timezone);
+  let store = fs.existsSync(flag) ? practice : real;
   const mac = v => crypto.createHmac('sha256', cfg.secret).update(v).digest('hex');
   const same = (a, b) => crypto.timingSafeEqual(Buffer.from(mac(a)), Buffer.from(mac(b)));
   const session = mac('session:' + cfg.passcode);
@@ -39,11 +46,10 @@ export function createServer(cfg) {
   const voiceOf = s => VOICES.some(v => v.id === s.voice) ? s.voice : cfg.voice;
   let held = null;                                 // words waiting for your yes: { text, at }
 
-  const state = () => {
-    const s = store.read();
-    return { build: BUILD, voice: voiceOf(s), voices: VOICES, today: store.today(s), demo: cfg.demo, mock: cfg.mock, promises: s.promises, facts: s.facts, messages: s.messages.slice(-40), rows: s.rows, ugliness: ugliness(s.rows), counts: tally(s.rows) };
-  };
-  const spend = () => { if (!store.spend(cfg.dailyLimit)) throw new Oops(429, "Auntie has talked herself hoarse for today. She'll be back tomorrow."); };
+  const view = st => { const s = st.read(); return { build: BUILD, today: st.today(s), promises: s.promises, facts: s.facts, messages: s.messages.slice(-40), rows: s.rows, ugliness: ugliness(s.rows), counts: tally(s.rows) }; };
+  const state = () => { const r = real.read(); return { ...view(store), voice: voiceOf(r), voices: VOICES, mock: cfg.mock, practice: store === practice, skipped: practice.read().dayOffset, ahead: store === real ? r.dayOffset : 0 }; };
+  const tale = story(view, sweater), taleJson = JSON.stringify(tale);
+  const spend = () => { if (!real.spend(cfg.dailyLimit)) throw new Oops(429, "Auntie has talked herself hoarse for today. She'll be back tomorrow."); };
 
   // Asks out loud, and remembers what a "yes" would mean.
   const check = (text, message, doubts = [], heard) => {
@@ -114,30 +120,54 @@ export function createServer(cfg) {
     'POST /api/set-voice': async req => {
       const { voice } = JSON.parse(await body(req, 1e3));
       if (!VOICES.some(v => v.id === voice)) throw new Oops(400, 'I do not have that voice, dear.');
-      store.update(s => { s.voice = voice; }); return state();
+      real.update(s => { s.voice = voice; }); return state();
     },
     'POST /api/reset': async () => inTurn(async () => { const { usage, voice } = store.read(); store.reset(); store.update(s => { s.usage = usage; if (voice) s.voice = voice; }); audio.clear(); before = held = null; return state(); }),
-    'POST /api/skip-day': async () => { if (!cfg.demo) throw new Oops(404, 'Not found'); before = null; store.update(s => { s.dayOffset++; }); return state(); },
+    'POST /api/skip-day': async () => inTurn(async () => {
+      if (store !== practice) throw new Oops(409, 'Only the practice calendar can be skipped, dear.');
+      before = held = null; store.update(s => { s.dayOffset++; }); return state();
+    }),
+    // Undoes days skipped on the real calendar by an earlier version.
+    'POST /api/today': async () => inTurn(async () => { before = held = null; real.update(s => { s.dayOffset = 0; }); return state(); }),
+    'POST /api/practice': async req => {
+      const { on } = JSON.parse(await body(req, 1e3));
+      return inTurn(async () => {
+        before = held = null;
+        if (on) { practice.reset(); fs.writeFileSync(flag, '', { mode: 0o600 }); store = practice; } else { fs.rmSync(flag, { force: true }); store = real; }
+        return state();
+      });
+    },
+    // Hearing test: listens and compares. It never talks to the model or your memory.
+    'GET /api/hearing': async () => ({ lines: HEARING }),
+    'POST /api/hearing': async req => {
+      const want = HEARING[Number(req.headers['x-line'])], type = req.headers['content-type'] || '';
+      if (!want || !/^audio\//.test(type)) throw new Oops(400, 'That did not come through.');
+      const clip = await body(req, 10e6); spend();
+      const h = await listen(cfg, clip, type, []), same = t => key(t).join(' ') === key(want).join(' ');
+      return { want, heard: h.text, also: h.also, unsure: h.unsure, right: same(h.text) };
+    },
   };
 
   // Keeps the recording, or the one in progress, so asking twice costs once.
-  const record = (text, voice) => {
+  const record = (text, voice, file) => {
     const key = `${voice}:${text}`;
     if (!audio.has(key)) {
-      const job = speak(cfg, text, voice); audio.set(key, job); job.catch(() => audio.delete(key));
+      // Story lines never change, so each is recorded once and kept on disk.
+      const job = file && fs.existsSync(file) ? Promise.resolve(fs.readFileSync(file)) : speak(cfg, text, voice).then(mp3 => { if (file && mp3) fs.writeFileSync(file, mp3); return mp3; }); audio.set(key, job); job.catch(() => audio.delete(key));
       if (audio.size > 80) audio.delete(audio.keys().next().value);
     }
     return audio.get(key);
   };
   // Start recording the moment she knows what to say.
-  const warm = message => { const v = voiceOf(store.read()); pieces(message.text).slice(0, 2).forEach(p => record(p, v).catch(() => {})); return message; };
-  const play = async (res, text, voice) => {
-    const mp3 = await record(text, voice);
+  const warm = message => { const v = voiceOf(real.read()); pieces(message.text).slice(0, 2).forEach(p => record(p, v).catch(() => {})); return message; };
+  const play = async (res, text, voice, file) => {
+    const mp3 = await record(text, voice, file);
     return mp3 ? send(res, 200, 'audio/mpeg', mp3) : send(res, 204, 'text/plain', '');
   };
 
   return http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
+    res.zip = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
     res.setHeader('x-content-type-options', 'nosniff');
     res.setHeader('referrer-policy', 'no-referrer');
     res.setHeader('content-security-policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data:; media-src 'self' blob: data:; frame-ancestors 'none'");
@@ -158,20 +188,30 @@ export function createServer(cfg) {
         res.setHeader('set-cookie', [`auntie=${session}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${secure}`, `auntie_known=${known}; HttpOnly; SameSite=Strict; Path=/api/login; Max-Age=31536000${secure}`]);
         return json(res, 200, { ok: true });
       }
+      // The made-up week is open to everyone. Only its fixed lines can be spoken here.
+      if (req.method === 'GET' && url.pathname === '/story.json') return send(res, 200, 'application/json', taleJson);
+      const line = req.method === 'GET' && url.pathname.match(/^\/api\/speech\/story-(\d)\/(\d)$/);
+      if (line) {
+        const parts = LINES[line[1]] ? pieces(LINES[line[1]]) : [], n = Number(line[2]), voice = voiceOf(real.read());
+        if (n >= parts.length) throw new Oops(404, 'Not found');
+        const dir = path.join(cfg.dataDir, 'story-voice'); fs.mkdirSync(dir, { recursive: true });
+        res.setHeader('x-parts', parts.length);
+        return await play(res, parts[n], voice, path.join(dir, `${voice}-${line[1]}-${n}-${crypto.createHash('sha256').update(parts[n]).digest('hex').slice(0, 8)}.mp3`));
+      }
       if (!authed(req) && req.method === 'GET' && url.pathname === '/api/state') return json(res, 200, { locked: true });
       if (!authed(req)) throw new Oops(401, 'Who is it?');
       const speech = req.method === 'GET' && url.pathname.match(/^\/api\/speech\/([0-9a-f]{8})(?:\/(\d))?$/);
       if (speech) {
         const m = store.read().messages.find(m => m.id === speech[1] && m.role === 'auntie');
         if (!m) throw new Oops(404, 'Not found');
-        const parts = pieces(m.text), n = Number(speech[2] || 0), voice = voiceOf(store.read());
+        const parts = pieces(m.text), n = Number(speech[2] || 0), voice = voiceOf(real.read());
         if (n >= parts.length) throw new Oops(404, 'Not found');
         if (parts[n + 1]) record(parts[n + 1], voice).catch(() => {});
         res.setHeader('x-parts', parts.length);
-        return play(res, parts[n], voice);
+        return await play(res, parts[n], voice);
       }
       const sample = req.method === 'GET' && url.pathname.startsWith('/api/voice-sample/') && VOICES.find(v => v.id === url.pathname.slice(18));
-      if (sample) return play(res, SAMPLE, sample.id);
+      if (sample) return await play(res, SAMPLE, sample.id);
       const piece = req.method === 'GET' && url.pathname.match(/^\/api\/scrap\/([\w-]{1,40})$/);
       if (piece) {
         const row = store.read().rows.find(r => r.id === piece[1]);
@@ -189,7 +229,11 @@ export function createServer(cfg) {
     }
   });
 }
-const send = (res, status, type, data) => { res.writeHead(status, { 'content-type': type }); res.end(data); };
+const send = (res, status, type, data) => {
+  const small = res.zip && data.length > 2000 && /json|svg|javascript|css|html/.test(type);
+  res.writeHead(status, { 'content-type': type, ...(small && { 'content-encoding': 'gzip', vary: 'accept-encoding' }) });
+  res.end(small ? gzipSync(data) : data);
+};
 const json = (res, status, data) => send(res, status, 'application/json', JSON.stringify(data));
 async function body(req, max) {
   const parts = []; let n = 0;

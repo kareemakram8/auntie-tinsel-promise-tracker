@@ -38,7 +38,7 @@ fly sprites exec -s auntie-tinsel -- bash -l /home/sprite/auntie-tinsel-promise-
 
 The second command shows the passcode it made.
 
-Setup makes one small real call to each service, then starts her. Answer `y` to demo mode if you are recording a video.
+Setup makes one small real call to each service, then starts her. Demo mode only adds notes to the log about why she asked you to repeat something.
 
 Logs: `tail -n 50 /.sprite/logs/services/auntie.log`
 
@@ -66,13 +66,19 @@ fly sprites automations create auntie-tinsel nag \
 
 Inside the Sprite: `git pull && sprite-env services restart auntie`
 
+## Rehearse and record
+
+Open "Auntie's drawer" and choose "Practise on a spare sweater". It has its own memory and calendar, so your real promises are safe. "Watch a made-up week" plays a fixed story with no AI, and needs no passcode.
+
 ## Check how well she hears
+
+"Test her hearing" in the drawer uses your own voice. The script below uses computer voices.
 
 Inside the Sprite: `node voice-check.js`. It tests four accents, three speeds and two noise levels and checks what she would write down, with about 90 small Deepgram calls and 40 model calls. It doesn't touch your promises.
 
 ## Check how the real AI behaves
 
-Inside the Sprite: `node agent-check.js`. It runs 23 conversations with the real model in a throwaway memory, with about 30 small paid calls.
+Inside the Sprite: `node agent-check.js`. It runs 24 conversations with the real model in a throwaway memory, with about 30 small paid calls.
 
 ## Settings
 

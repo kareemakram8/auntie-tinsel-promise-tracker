@@ -38,11 +38,13 @@
       <label for="code">Who is it? Tell me the passcode.</label>
       <div class="line"><input id="code" type="password" autocomplete="current-password" required><button>Let me in</button></div>
       <p id="doorError" role="alert"></p>
+      <button type="button" id="watchDoor" class="quiet">No passcode? Watch a made-up week</button>
     </form>
   </div>
   <img src="/sample.svg" alt="A Christmas sweater with lovely rows and hideous ones">
 </div>
 
+<div id="ribbon" hidden><p id="ribbonText"></p><div><button id="skip" class="quiet" hidden></button><button id="ribbonNext" class="quiet" hidden>Next</button><button id="ribbonEnd"></button></div></div>
 <main id="room" hidden>
   <svg id="strand" aria-hidden="true"><path class="wool"/><path class="twist"/></svg>
   <section id="chat" aria-label="Talk to Auntie">
@@ -83,7 +85,7 @@
     <button id="talk" aria-pressed="false"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="#c22f3f"/><path d="M8 40q42 34 84 0M5 56q45 38 90 0M16 24q34 26 68 0M24 86q-6-40 30-80M44 95q-2-44 32-78M64 93q0-34 24-56" stroke="#ff9aa4" stroke-width="4" fill="none" opacity=".75"/></svg><span id="talkLabel">Tap to talk</span></button>
     <button id="cancel" class="quiet" hidden>Never mind, cancel</button>
     <form id="type" class="line"><input id="text" aria-label="Type to Auntie" placeholder="Or type it here" maxlength="1000" autocomplete="off"><button>Tell her</button></form>
-    <div id="hints" hidden><p>Promise her something. For example:</p><button type="button">I'll call my brother tomorrow</button><button type="button">I'll go for a run tomorrow</button></div>
+    <div id="hints" hidden><p>Promise her something. For example:</p><button type="button">I'll call my brother tomorrow</button><button type="button">I'll go for a run tomorrow</button><button type="button" id="watch">Watch a made-up week first</button></div>
   </section>
   <section id="wardrobe" aria-label="Your sweater">
     <div id="hang"><div id="sweater"></div><p class="tag" hidden><strong id="score"></strong><span>ugly</span></p></div>
@@ -94,11 +96,11 @@
     <div class="actions"><button id="toast">Hear my Christmas toast</button><button id="save" class="quiet">Share my sweater</button></div>
   </section>
   <section id="ledger" aria-label="Your promises">
-    <header><h2>What you've promised</h2><button id="skip" class="quiet" hidden>Skip to tomorrow (demo)</button></header>
+    <header><h2>What you've promised</h2></header>
     <ul id="promises"></ul>
     <button id="more" class="quiet" hidden></button>
     <details id="drawer"><summary>Auntie's drawer</summary><div>
-      <button id="log" class="quiet">Our conversation</button><button id="voices" class="quiet">Change her voice</button><button id="call" class="quiet">Ask her to check up on me</button>
+      <button id="log" class="quiet">Our conversation</button><button id="voices" class="quiet">Change her voice</button><button id="ears" class="quiet">Test her hearing</button><button id="practise" class="quiet">Practise on a spare sweater</button><button id="replayStory" class="quiet">Watch a made-up week</button><button id="call" class="quiet">Ask her to check up on me</button>
       <a href="/api/export" download class="button quiet">Export memory</a><button id="reset" class="quiet">Start over</button>
     </div></details>
   </section>
@@ -109,6 +111,16 @@
   <blockquote id="storySaid"></blockquote>
   <button id="wrong" class="quiet" hidden>She got this wrong</button>
   <div class="actions"><button id="older" class="quiet">Row above</button><button id="newer" class="quiet">Row below</button><button id="storyClose">Close</button></div>
+</dialog>
+<dialog id="cardbox" aria-labelledby="cardTitle">
+  <h2 id="cardTitle">Your sweater, ready to post</h2><img id="cardPic" alt="Your sweater with its ugliness score. It does not show your promises.">
+  <div class="actions"><button id="cardShare" hidden>Share it</button><a id="cardSave" class="button" download="my-tinsel-sweater.png">Save picture</a><button id="cardClose" class="quiet">Close</button></div>
+</dialog>
+<dialog id="earbox" aria-labelledby="earTitle">
+  <h2 id="earTitle">Test her hearing</h2><p>Read each line out loud in your normal voice. Nothing here is written down as a promise.</p>
+  <p id="earLine"></p><div class="actions"><button id="earGo">Start reading</button></div>
+  <p id="earError" role="alert"></p><ol id="earList" aria-live="polite"></ol><p id="earScore"></p>
+  <div class="actions"><button id="earCopy" class="quiet" hidden>Copy results</button><button id="earClose" class="quiet">Close</button></div>
 </dialog>
 <dialog id="logbox" aria-labelledby="logTitle">
   <h2 id="logTitle">Our conversation</h2><ol id="logList"></ol>

@@ -47,9 +47,11 @@ Mock mode uses canned replies and captions, with no voice.
 
 See [SETUP.md](SETUP.md).
 
-## Demo mode
+## Try it without a passcode
 
-"Skip to tomorrow" moves Auntie's calendar forward a day, so a week of promises fits in a one-minute video. It only appears if you turn it on during setup.
+The front door has a "Watch a made-up week" button. The words are fixed, but every row and score runs through the same memory and knitting code as real promises.
+
+"Practise on a spare sweater" gives you a separate memory and a calendar you can skip ahead, so days of promises fit in a one-minute video without touching your real ones.
 
 ## Built with AI help
 

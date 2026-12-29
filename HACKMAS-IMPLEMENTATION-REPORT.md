@@ -113,6 +113,8 @@ Limits of this test: it uses synthetic voices and two sentences, and both senten
 
 Reported on the live app: her words appeared, then she spoke after a pause. Replies are now recorded in pieces, starting as soon as she knows what to say, and her words appear with her voice. In a browser test with a simulated slow voice service, the gap fell from 2.6 seconds to none, and her voice started after 0.5 seconds instead of 2.6. Real timings depend on Deepgram and are not yet measured.
 
+**The latest status is in `docs/FINAL-REPORT.md`.** The sections below record earlier rounds.
+
 ## Design
 
 The interface was reviewed and reworked on the `design-polish`, `older-promises` and `character-polish` branches. See `docs/UX-REPORT.md` for the audit, changes, screenshots and tests.

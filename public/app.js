@@ -1,5 +1,6 @@
 const $ = id => document.getElementById(id);
 const player = new Audio();
+const MIC = { audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } };
 let recorder, busy = false, unread = [], now = null;
 const calm = matchMedia('(prefers-reduced-motion: reduce)'), narrow = matchMedia('(max-width: 900px)');
 
@@ -22,18 +23,21 @@ const svgEl = (tag, attrs) => { const e = document.createElementNS(NS, tag); for
 
 async function render(s) {
   // The server was updated while this page was open: load the matching page.
-  if (now && now.build !== s.build) return location.reload();
+  if (now && now.build !== s.build && !telling) return location.reload();
   now = s;
   $('door').hidden = true; $('room').hidden = false;
   $('day').textContent = nice(s.today);
-  $('skip').hidden = !s.demo;
+  ribbon(s);
   const { kept, broken, excuse, pending } = s.counts;
   const settled = kept + broken + excuse;
   document.querySelector('.tag').hidden = !settled; $('score').textContent = s.ugliness + '%';
   $('verdict').textContent = settled ? verdict(s.ugliness) : pending ? 'Still on the needles.' : '';
   const parts = [[kept, 'kept'], [broken, 'broken'], [excuse, 'postponed'], [pending, 'waiting']].filter(([n]) => n).map(([n, w]) => `${n} ${w}`);
   $('tally').textContent = parts.join(', ');
-  $('legend').hidden = s.rows.length > 0; if (!s.rows.length) legend(); $('save').hidden = !s.rows.length;
+  // The three samples stay until a promise of yours has shown how it works.
+  $('legend').hidden = settled > 0; if (!settled) legend(); $('save').hidden = !s.rows.length;
+  $('room').classList.toggle('first', s.promises.length === 1 && pending === 1);
+  $('taphint').textContent = pending && !settled ? 'It stays half knitted until she knows what you did.' : 'Tap any row for its story.';
   $('taphint').hidden = !s.rows.length; $('toast').hidden = !(kept + broken + excuse);
   $('hints').hidden = s.promises.length > 0;
   unread = s.messages.filter(m => m.unread); $('voicemail').hidden = !unread.length;
@@ -95,9 +99,9 @@ const look = r => `${r.kind}:${r.slips || 0}`;
 async function renderSweater(s) {
   const sign = JSON.stringify(s.rows.map(r => [r.id, look(r), r.text]));
   if (drawn?.sign === sign) return;
-  const res = await fetch('/api/sweater.svg');
-  if (!res.ok) return;
-  $('sweater').innerHTML = await res.text();            // our own server-drawn SVG, text escaped there
+  let svg = s.svg;                                      // the made-up week brings its own
+  if (!svg) { const res = await fetch('/api/sweater.svg'); if (!res.ok) return; svg = await res.text(); }
+  $('sweater').innerHTML = svg;            // our own server-drawn SVG, text escaped there
   const next = { sign, rows: new Map(), at: [] };
   $('sweater').querySelectorAll('.band').forEach(b => { next.at.push(b.innerHTML); if (b.dataset.row) next.rows.set(b.dataset.row, b.innerHTML); });
   next.bits = new Map([...$('sweater').querySelectorAll('.bits')].map(b => [b.dataset.for, b.innerHTML]));
@@ -338,7 +342,7 @@ $('talk').onclick = async () => {
   if (recorder?.state === 'recording') { const r = recorder; setTimeout(() => r.state === 'recording' && r.stop(), 350); return; }  // keep the last word
   wake(); hush(); $('error').textContent = '';
   let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+  try { stream = await navigator.mediaDevices.getUserMedia(MIC); }
   catch (e) { $('error').textContent = e.name === 'NotFoundError' ? "I can't find a microphone. You can type to me instead." : "I can't hear you. Allow the microphone in your browser's address bar, or type to me instead."; return; }
   const chunks = []; recorder = new MediaRecorder(stream, { audioBitsPerSecond: 128000 });
   recorder.ondataavailable = e => chunks.push(e.data);
@@ -368,6 +372,79 @@ $('no').onclick = () => { hush(); $('confirm').hidden = true; fix(asked, 'Type w
 $('misheard').onclick = () => { hush(); const said = lastHeard; turn(async () => { const r = await post('undo'); show({ mood: 'gentle', text: 'Oh! My hearing aid was whistling. What did you really say, dear?' }); return r; }).then(r => { if (r) fix(said, 'Taken back. Correct it below, then press Tell her.'); }); };
 $('call').onclick = () => { wake(); turn(async () => { const r = await post('nag'); if (!r.message) $('error').textContent = 'Nothing new to nag you about. She is almost disappointed.'; return { state: r.state }; }, 'Auntie is dialling...'); };
 $('skip').onclick = () => turn(async () => { await render(await post('skip-day')); return { state: (await post('nag')).state }; }, 'Turning the calendar...');
+
+// ---- The ribbon across the top: practice, the made-up week, or a calendar left ahead.
+function ribbon(s) {
+  const ahead = !telling && s.ahead > 0, on = Boolean(telling || s.practice || ahead);
+  $('ribbon').hidden = !on; $('skip').hidden = !s.practice || Boolean(telling); $('ribbonNext').hidden = !telling || telling.over;
+  if (!on) return;
+  $('ribbonText').textContent = telling ? `A made-up week. ${telling.label}` : s.practice ? `Practice sweater. ${s.skipped ? `Pretending it is ${nice(s.today)}.` : 'Your real one is safe.'}` : `Auntie's calendar is ${s.ahead} ${s.ahead === 1 ? 'day' : 'days'} ahead.`;
+  $('skip').textContent = `Pretend it's ${nice(after(s.today)).split(',')[0]}`;
+  $('ribbonEnd').textContent = telling ? telling.over ? 'Your turn' : 'Leave' : s.practice ? 'Back to my real one' : 'Back to today';
+  $('ribbonEnd').onclick = telling ? endStory : () => turn(async () => ({ state: await (s.practice ? practise(false) : post('today')) }), 'Just a moment, dear.').then(settle);
+}
+async function practise(on) { drawn = null; scraps.clear(); lastSaid = null; finishedShown = FEW; return post('practice', { on }); }
+const settle = () => { const last = now.messages.filter(m => m.role === 'auntie' && !m.unread).at(-1); showChanges(); $('heard').textContent = ''; $('misheard').hidden = true; last ? show(last) : hello(); };
+$('practise').onclick = () => turn(async () => ({ state: await practise(true) }), 'Fetching a spare sweater...').then(() => { settle(); scrollTo(0, 0); });
+
+// ---- A made-up week, for anyone deciding whether to let her in.
+let telling = null;
+async function tellStory() {
+  if (busy || telling) return; wake();
+  let tale; try { const res = await fetch('/story.json'); if (!res.ok) throw 0; tale = await res.json(); } catch { ($('room').hidden ? $('doorError') : $('error')).textContent = 'The story would not load. Try again.'; return; }
+  const me = telling = { label: 'How it works', over: false, home: !$('room').hidden, next: () => {} };
+  const nap = ms => new Promise(ok => { const t = setTimeout(ok, ms); me.next = () => { clearTimeout(t); ok(); }; });
+  document.body.classList.add('story'); $('drawer').open = false; $('chat').inert = $('ledger').inert = $('wardrobe').inert = true;
+  now = null; drawn = null; showChanges(); $('heard').textContent = ''; $('error').textContent = ''; $('confirm').hidden = true; $('misheard').hidden = true;
+  show({ mood: 'cheerful', text: '' }); await render(tale.first); scrollTo(0, 0); $('ribbonNext').focus({ preventScroll: true });
+  for (const [i, s] of tale.steps.entries()) {
+    if (telling !== me) return;
+    me.label = s.label; me.over = i === tale.steps.length - 1; ribbon(tale.first); showChanges();
+    $('heard').textContent = s.you ? `You say: ${s.you}` : s.voicemail ? 'She leaves a voicemail:' : '';
+    if (s.you) { wait('Listening...'); await nap(1500); if (telling !== me) return; }
+    const spoken = say(s.message).catch(() => {}), least = nap(Math.max(2600, s.message.text.length * 58));
+    await render(s.state); showChanges(s.changes);
+    await Promise.race([Promise.all([spoken, least]), new Promise(ok => { const skip = me.next; me.next = () => { skip(); ok(); }; })]);
+    if (telling === me && !me.over) await nap(500);
+  }
+}
+$('ribbonNext').onclick = () => { hush(); telling?.next(); };
+async function endStory() {
+  const home = telling?.home; telling = null; hush(); document.body.classList.remove('story');
+  $('chat').inert = $('ledger').inert = $('wardrobe').inert = false; $('ribbon').hidden = true; now = drawn = null; lastSaid = null; showChanges(); $('heard').textContent = '';
+  if (home) return start(); $('room').hidden = true; await start().catch(showDoor);
+}
+$('watchDoor').onclick = $('watch').onclick = $('replayStory').onclick = tellStory;
+
+// ---- Hearing test: your real voice, compared word for word.
+let earLines = [], earAt = 0, earRec = null, earLog = [];
+function earShow() {
+  const done = earAt >= earLines.length;
+  $('earLine').textContent = done ? '' : `${earAt + 1} of ${earLines.length}: "${earLines[earAt]}"`; $('earGo').hidden = done; $('earGo').textContent = 'Start reading'; $('earCopy').hidden = !earLog.length;
+  const right = earLog.filter(x => x.right).length, asks = earLog.filter(x => !x.right && x.unsure).length;
+  $('earScore').textContent = done ? `She heard ${right} of ${earLines.length} exactly.${asks ? ` She would have asked about ${asks}.` : ''}` : '';
+}
+$('ears').onclick = async () => { try { earLines = (await api('hearing')).lines; earAt = 0; earLog = []; $('earList').replaceChildren(); $('earError').textContent = ''; earShow(); $('earbox').showModal(); } catch (e) { $('error').textContent = e.message; } };
+$('earGo').onclick = async () => {
+  if (earRec?.state === 'recording') { const x = earRec; setTimeout(() => x.state === 'recording' && x.stop(), 350); return; }
+  hush(); $('earError').textContent = '';
+  let stream; try { stream = await navigator.mediaDevices.getUserMedia(MIC); } catch { $('earError').textContent = 'Allow the microphone in your browser first.'; return; }
+  const chunks = [], line = earAt; earRec = new MediaRecorder(stream, { audioBitsPerSecond: 128000 }); earRec.ondataavailable = e => chunks.push(e.data);
+  const limit = setTimeout(() => earRec.state === 'recording' && earRec.stop(), 20000);
+  earRec.onstop = async () => {
+    clearTimeout(limit); stream.getTracks().forEach(t => t.stop()); if (!$('earbox').open) return;
+    $('earGo').disabled = true; $('earGo').textContent = 'Listening back...';
+    const type = earRec.mimeType || 'audio/webm';
+    try {
+      const x = await api('hearing', { method: 'POST', headers: { 'content-type': type, 'x-line': String(line) }, body: new Blob(chunks, { type }) });
+      earLog.push(x); const li = el('li'); li.append(el('b', '', x.right ? 'Heard you perfectly' : x.unsure ? 'Not sure, so she would ask' : 'Heard it differently'), x.heard || '(nothing)'); $('earList').append(li); earAt++;
+    } catch (e) { $('earError').textContent = e.message; }
+    $('earGo').disabled = false; earShow();
+  };
+  earRec.start(); $('earGo').textContent = 'Done reading';
+};
+$('earClose').onclick = () => $('earbox').close(); $('earbox').onclose = () => { if (earRec?.state === 'recording') earRec.stop(); };
+$('earCopy').onclick = async () => { const text = earLog.map(x => `${x.right ? 'RIGHT ' : x.unsure ? 'ASKED ' : 'WRONG '} said: ${x.want} | heard: ${x.heard || '(nothing)'}${x.also ? ` | second ear: ${x.also}` : ''}`).join('\n'); try { await navigator.clipboard.writeText(text); $('earCopy').textContent = 'Copied'; } catch { $('earError').textContent = 'Copying is blocked. Select the results and copy them.'; } setTimeout(() => { $('earCopy').textContent = 'Copy results'; }, 2000); };
 let sure = 0;
 $('reset').onclick = async () => {
   if (Date.now() - sure > 4000) { sure = Date.now(); $('reset').textContent = 'Erase everything? Tap again'; setTimeout(() => { $('reset').textContent = 'Start over'; }, 4000); return; }
@@ -389,6 +466,14 @@ $('toast').onclick = async () => {
 $('speechAgain').onclick = () => { wake(); say(lastToast); }; $('speechSave').onclick = () => $('save').click();
 const VERDICTS = [[0, 'An angel. Auntie is suspicious.'], [1, 'Nearly respectable.'], [30, 'Charming, with incidents.'], [50, 'A rascal in fine wool.'], [75, 'Do not wear near the vicar.'], [100, 'A crime against sheep.']], verdict = n => VERDICTS.findLast(v => n >= v[0])[1];
 // A square-ish card for posting. It shows counts only, never your promises.
+// Auntie as she looks right now, for the share card.
+async function portrait() {
+  const live = $('auntie').querySelector('.portrait'), copy = live.cloneNode(true), a = [...live.querySelectorAll('*')], b = [...copy.querySelectorAll('*')];
+  a.forEach((e, i) => { if (getComputedStyle(e).display === 'none') b[i].remove(); });
+  copy.setAttribute('width', 640); copy.setAttribute('height', 600); copy.setAttribute('xmlns', NS);
+  const img = new Image(); img.src = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copy)], { type: 'image/svg+xml' })); await img.decode(); return img;
+}
+$('cardClose').onclick = () => $('cardbox').close();
 $('save').onclick = async () => {
   try {
     const text = await (await fetch('/api/sweater.svg')).text(), s = now;
@@ -399,14 +484,19 @@ $('save').onclick = async () => {
     x.fillStyle = '#123b30'; x.fillRect(0, 0, 1080, 1350); x.fillStyle = '#174a3c'; for (let i = 0; i < 1080; i += 80) x.fillRect(i, 0, 40, 1350);
     const write = (t, y, font, color) => { x.font = font; x.fillStyle = color; x.textAlign = 'center'; x.fillText(t, 540, y, 980); };
     const big = '"Bagel Fat One",Georgia,serif', small = '"Atkinson Hyperlegible",Verdana,sans-serif';
-    write('Knitted by Auntie Tinsel', 118, `76px ${big}`, '#f8edd8');
-    const k = Math.min(1040 / w, 830 / h); x.drawImage(img, 540 - w * k / 2, 160 + (830 - h * k) / 2, w * k, h * k);
-    x.fillStyle = '#f8edd8'; x.beginPath(); x.roundRect(60, 1020, 960, 270, 32); x.fill();
+    write('Knitted by Auntie Tinsel', 116, `78px ${big}`, '#f8edd8');
+    const k = Math.min(1060 / w, 800 / h); x.drawImage(img, 540 - w * k / 2, 150 + (800 - h * k) / 2, w * k, h * k);
+    x.drawImage(await portrait(), 40, 962, 370, 347);
+    x.fillStyle = '#f8edd8'; x.beginPath(); x.roundRect(430, 990, 600, 290, 32); x.fill(); x.beginPath(); x.moveTo(432, 1110); x.lineTo(396, 1135); x.lineTo(432, 1160); x.fill();
     const { kept, broken, excuse } = s.counts;
-    write(kept + broken + excuse ? `${s.ugliness}% ugly` : 'Barely begun', 1118, `88px ${big}`, '#b3263a');
-    write(kept + broken + excuse ? verdict(s.ugliness) : 'Auntie is watching.', 1182, `700 40px ${small}`, '#2b1d1a');
-    write(`${kept} kept, ${broken} broken, ${excuse} postponed`, 1246, `36px ${small}`, '#2b1d1a');
-    c.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'my-tinsel-sweater.png'; a.click(); });
+    const said = (t, y, font, color) => { x.font = font; x.fillStyle = color; x.textAlign = 'center'; x.fillText(t, 730, y, 550); }, done = kept + broken + excuse;
+    said(done ? `${s.ugliness}% ugly` : 'Barely begun', 1100, `92px ${big}`, '#b3263a');
+    said(done ? verdict(s.ugliness) : 'Auntie is watching.', 1172, `700 38px ${small}`, '#2b1d1a');
+    said([[kept, 'kept'], [broken, 'broken'], [excuse, 'postponed']].filter(([n]) => n).map(([n, w]) => `${n} ${w}`).join(', ') || 'First row on the needles', 1230, `34px ${small}`, '#2b1d1a');
+    const pic = await new Promise(ok => c.toBlob(ok, 'image/png')), url = URL.createObjectURL(pic), file = new File([pic], 'my-tinsel-sweater.png', { type: 'image/png' });
+    $('cardPic').src = url; $('cardSave').href = url; $('cardShare').hidden = !navigator.canShare?.({ files: [file] });
+    $('cardShare').onclick = () => navigator.share({ files: [file], title: 'Knitted by Auntie Tinsel' }).catch(() => {});
+    await $('cardPic').decode(); $('speech').close(); $('cardbox').showModal(); sfx('kept');
   } catch { $('error').textContent = 'The picture would not come out. Try again.'; }
 };
 $('log').onclick = () => {
@@ -445,4 +535,4 @@ async function start() {
   last ? show(last) : hello();
 }
 start().catch(e => { if ($('door').hidden) { showDoor(); $('doorError').textContent = e.message; } });
-setInterval(async () => { if (!busy && recorder?.state !== 'recording' && !$('room').hidden) try { const s = await api('state'); if (s.locked) showDoor(); else await render(s); } catch {} }, 60000);
+setInterval(async () => { if (!busy && !telling && !document.querySelector('dialog[open]') && recorder?.state !== 'recording' && !$('room').hidden) try { const s = await api('state'); if (s.locked) showDoor(); else await render(s); } catch {} }, 60000);

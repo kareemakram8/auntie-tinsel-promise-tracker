@@ -24,7 +24,7 @@ else
   read -rsp "Choose a passcode for Auntie's web page (8+ characters): " PASS; echo
   [ "${#PASS}" -ge 8 ] || { echo "Too short."; exit 1; }
   read -rp "Your time zone [Africa/Cairo]: " ZONE; ZONE=${ZONE:-Africa/Cairo}
-  read -rp "Turn on demo mode (adds a 'skip to tomorrow' button)? [y/N]: " DEMO
+  read -rp "Turn on demo mode (logs why she asks)? [y/N]: " DEMO
 fi
 
 PASS="$PASS" ZONE="$ZONE" DEMO="$DEMO" DATA="$DATA" node -e '

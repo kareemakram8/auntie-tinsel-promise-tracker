@@ -249,7 +249,7 @@ test('small words do not trigger a question, important ones do', async () => {
 });
 test('agent check script runs every scenario', async () => {
   const { run } = await import('../agent-check.js'), b = await brain([say('Hello dear')]); const lines = [];
-  try { const r = await run(cfg({ openrouterBase: b.base }), l => lines.push(l)); assert.equal(r.n, 23); assert.ok(r.passed < r.n); assert.ok(lines.every(l => !/is not a function|not defined/.test(l)), lines.join('\n')); } finally { b.close(); }
+  try { const r = await run(cfg({ openrouterBase: b.base }), l => lines.push(l)); assert.equal(r.n, 24); assert.ok(r.passed < r.n); assert.ok(lines.every(l => !/is not a function|not defined/.test(l)), lines.join('\n')); } finally { b.close(); }
 });
 test('a promise heard by voice is always said back', async () => {
   const b = await brain([say('Lovely, dear.', [{ type: 'add_promise', text: 'call my mother', due: '' }])]), c = cfg({ openrouterBase: b.base });
@@ -340,4 +340,29 @@ test('repeats and streaks are knitted in', async () => {
 });
 test('she is told the coming days, and has seven moods', async () => {
   const st = new Store(dir(), 'UTC'); assert.match(context(st), new RegExp(`tomorrow, \\w+ ${day(st, 1)}`)); assert.equal(parse('{"reply":"I knew it.","mood":"smug"}').mood, 'smug');
+});
+test('practice can never touch the real sweater', () => live({ mock: true, demo: false }, async ({ c, post }) => {
+  const st = new Store(c.dataDir, c.timezone); await post('say', { text: "I'll call my mum" }); const was = JSON.stringify(st.read().promises), rows = JSON.stringify(st.read().rows);
+  assert.equal((await post('skip-day')).status, 409); let s = await post('practice', { on: true }); assert.equal(s.practice, true); assert.equal(s.promises.length, 0);
+  await post('say', { text: "I'll go for a run" }); s = await post('skip-day'); assert.equal(s.skipped, 1); assert.ok((await post('nag')).message.voicemail); await post('undo'); await post('reset');
+  assert.equal(JSON.stringify(st.read().promises), was); assert.equal(JSON.stringify(st.read().rows), rows); assert.equal(st.read().dayOffset, 0); assert.ok(st.read().usage.count >= 2); // spending is shared
+  s = await post('practice', { on: false }); assert.equal(s.practice, false); assert.equal(s.promises.length, 1); assert.equal((await post('undo')).status, 409);
+  st.update(m => { m.dayOffset = 3; }); assert.equal((await post('practice', { on: false })).ahead, 3); assert.equal((await post('today')).ahead, 0); assert.equal(st.read().promises.length, 1);
+}));
+test('the made-up week is public, private data is not', () => live({ mock: true }, async ({ u, post }) => {
+  await post('say', { text: "I'll call my secret friend" }); const r = await fetch(u + '/story.json'); assert.equal(r.status, 200); const t = await r.json();
+  assert.ok(!JSON.stringify(t).includes('secret')); assert.deepEqual(t.steps.at(-1).state.rows.map(x => [x.kind, Boolean(x.again)]), [['kept', false], ['broken', false], ['broken', true]]); assert.equal(t.steps.at(-1).state.ugliness, 67);
+  const wd = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }); for (const s of t.steps.slice(1)) assert.ok(s.label.startsWith(wd(s.state.today)), `${s.label} ${s.state.today}`);
+  assert.equal((await fetch(u + '/api/speech/story-0/0')).status, 204); assert.equal((await fetch(u + '/api/speech/story-9/0')).status, 404); assert.equal((await fetch(u + '/api/speech/story-0/9')).status, 404); assert.equal((await fetch(u + '/api/hearing')).status, 401);
+}));
+test('story lines are recorded once and kept', async () => {
+  let n = 0; _reset(); const gate = http.createServer(async (q, r) => { for await (const _ of q); n++; r.setHeader('content-type', 'audio/mpeg'); r.end('mp3'); }); const g = await up(gate), d = dir();
+  try { for (let i = 0; i < 2; i++) { const srv = createServer(cfg({ dataDir: d, deepgramBase: g })), u = await up(srv); try { for (let k = 0; k < 3; k++) assert.equal(await (await fetch(u + '/api/speech/story-1/0')).text(), 'mp3'); } finally { srv.close(); } } assert.equal(n, 1); } finally { gate.close(); _reset(); }
+});
+test('the same promise in other words is the same promise', async () => {
+  const { samePromise } = await import('../lib/store.js');
+  for (const [a, b] of [['go for a run', 'do a run'], ['Run!', 'go for a run today'], ['call my brother', 'call brother']]) assert.ok(samePromise(a, b), `${a} = ${b}`);
+  for (const [a, b] of [['read', 'read the report'], ['call my brother', 'call my mother'], ['go to the gym', 'go to the shop'], ['run', 'call']]) assert.ok(!samePromise(a, b), `${a} / ${b}`);
+  const st = new Store(dir(), 'UTC'); for (const e of ['it was raining', 'too tired']) { st.apply([{ type: 'add_promise', text: 'go for a run' }]); st.apply([{ type: 'resolve', id: st.read().promises.at(-1).id, outcome: 'broken', excuse: e }]); }
+  st.apply([{ type: 'add_promise', text: 'do a run' }]); assert.match(st.patterns().join('\n'), /Every excuse so far for "do a run", oldest first: "it was raining", "too tired"/);
 });
