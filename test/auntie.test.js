@@ -118,7 +118,7 @@ test('old data: upgraded once, backed up, nothing lost, no duplicate rows', () =
   st.update(() => {}); const b = st.read();
   assert.deepEqual(b.rows, a.rows); assert.deepEqual(b.facts, old.facts); assert.equal(b.messages.length, 1);
   assert.deepEqual(b.rows.map(r => [r.kind, r.promise]), [['excuse', undefined], ['kept', 'p1'], ['excuse', 'p2'], ['pending', 'p3']]);
-  assert.equal(fs.readFileSync(st.backup, 'utf8'), raw); assert.deepEqual(upgrade(b), b);
+  assert.equal(fs.readFileSync(st.backup(1), 'utf8'), raw); assert.deepEqual(upgrade(b), b);
   st.apply([{ type: 'resolve', id: 'p2', outcome: 'kept' }]); assert.equal(st.read().rows.length, 4);
   st.reset(); assert.deepEqual(fs.readdirSync(d), []);
 });
@@ -331,12 +331,12 @@ test('repeats and streaks are knitted in', async () => {
   const { sameExcuse } = await import('../lib/store.js');
   assert.ok(sameExcuse('It was too windy again.', 'too windy')); assert.ok(!sameExcuse('too windy', 'too tired')); assert.ok(!sameExcuse('windy', 'my brother was asleep on the windy sofa')); assert.ok(!sameExcuse('no excuse given', 'no excuse given'));
   const st = new Store(dir(), 'UTC'), go = (text, outcome, excuse) => { st.apply([{ type: 'add_promise', text }]); return st.apply([{ type: 'resolve', id: st.read().promises.at(-1).id, outcome, excuse }])[0]; };
-  assert.equal(go('run', 'broken', 'too windy').again, false); assert.equal(go('Run!', 'broken', '').again, true); assert.equal(go('read', 'broken', 'It was too windy').again, true); assert.equal(go('cook', 'broken', 'no eggs').again, false);
+  assert.equal(go('run', 'broken', 'too windy').again, 0); assert.equal(go('Run!', 'broken', '').again, 1); assert.equal(go('read', 'broken', 'It was too windy').again, 1); assert.equal(go('cook', 'broken', 'no eggs').again, 0);
   assert.deepEqual([go('a1', 'kept'), go('a2', 'kept'), go('a3', 'kept')].map(x => x.streak), [1, 2, 3]); go('b', 'broken', 'cat'); assert.equal(go('a4', 'kept').streak, 1);
   const rows = st.read().rows, svg = sweater(rows); assert.ok(rows[1].again && rows[6].streak === 3); assert.equal(svg.split('#ffcf3f').length > 3, true);
   assert.notEqual(sweater([rows[1]]), sweater([{ ...rows[1], again: false }]));
   // a promise broken after it was already postponed today with the same excuse is not a repeat of itself
-  const s2 = new Store(dir(), 'UTC'); s2.apply([{ type: 'add_promise', text: 'swim' }]); const id = s2.read().promises[0].id; s2.apply([{ type: 'reschedule', id, due: day(s2, 1), excuse: 'cold' }]); assert.equal(s2.apply([{ type: 'resolve', id, outcome: 'broken', excuse: 'cold' }])[0].again, false);
+  const s2 = new Store(dir(), 'UTC'); s2.apply([{ type: 'add_promise', text: 'swim' }]); const id = s2.read().promises[0].id; s2.apply([{ type: 'reschedule', id, due: day(s2, 1), excuse: 'cold' }]); assert.equal(s2.apply([{ type: 'resolve', id, outcome: 'broken', excuse: 'cold' }])[0].again, 0);
 });
 test('she is told the coming days, and has seven moods', async () => {
   const st = new Store(dir(), 'UTC'); assert.match(context(st), new RegExp(`tomorrow, \\w+ ${day(st, 1)}`)); assert.equal(parse('{"reply":"I knew it.","mood":"smug"}').mood, 'smug');
@@ -392,4 +392,78 @@ test('gasps are recorded ahead, once per voice', async () => {
   const { QUICK } = await import('../lib/auntie.js'); const all = Object.values(QUICK).flat().length, spoken = []; _reset();
   const gate = http.createServer(async (q, r) => { const b = []; for await (const x of q) b.push(x); spoken.push(JSON.parse(Buffer.concat(b)).text); r.setHeader('content-type', 'audio/mpeg'); r.end('mp3'); }); const g = await up(gate), d = dir();
   try { for (let i = 0; i < 2; i++) await live({ dataDir: d, deepgramBase: g }, async ({ u, h }) => { await fetch(u + '/api/state', { headers: h }); for (let k = 0; k < 80 && spoken.length < all; k++) await new Promise(x => setTimeout(x, 10)); await new Promise(x => setTimeout(x, 40)); assert.equal(spoken.length, all); assert.equal(await (await fetch(u + '/api/speech/quick-kept-0/0', { headers: h })).text(), 'mp3'); assert.equal((await fetch(u + '/api/speech/quick-kept-9/0', { headers: h })).status, 404); assert.equal((await fetch(u + '/api/speech/quick-kept-0/0')).status, 401); assert.equal(spoken.length, all); }); } finally { gate.close(); _reset(); }
+});
+
+// ---- Five rows, one promise each
+const FIVE = ['call my brother', 'go for a run', 'read a book', 'go to the gym', 'study maths'];
+const five = (st = new Store(dir(), 'UTC'), list = FIVE) => { list.forEach(text => st.apply([{ type: 'add_promise', text, due: day(st, 1) }], `I'll ${text} tomorrow`)); return st; };
+const places = st => st.read().rows.map(r => [r.text, r.sweater, r.slot]);
+const rowFor = (st, text) => { const s = st.read(); return s.rows.find(r => r.promise === s.promises.find(p => p.text === text).id); };
+const end = (st, text, outcome, excuse = '') => st.apply([{ type: 'resolve', id: st.read().promises.find(p => p.text === text).id, outcome, excuse }]);
+const others = (st, text) => JSON.stringify(st.read().rows.filter(r => r.text !== text));
+
+test('row 1: five promises make five separate rows, in order', () => {
+  const s = five().read(); assert.deepEqual(s.rows.map(r => [r.text, r.sweater, r.slot]), FIVE.map((t, i) => [t, 0, i]));
+  assert.equal(new Set(s.rows.map(r => r.id)).size, 5); assert.deepEqual(s.rows.map(r => r.promise), s.promises.map(p => p.id));
+  assert.equal((sweater(s.rows).match(/data-open=/g) || []).length, 5);
+});
+test('row 2: adding a promise leaves every earlier row exactly as it was', () => {
+  const st = new Store(dir(), 'UTC'); let was = [];
+  for (const t of FIVE) { five(st, [t]); const now = st.read().rows; assert.deepEqual(now.slice(0, -1), was); was = now; }
+});
+test('row 3: a new promise is never saved over the last one, whatever the model calls it', async () => {
+  const words = "I'll read a book tomorrow.";
+  for (const [type, id] of [['correct', 1], ['reschedule', 1], ['add_promise', 0]]) {
+    const st = five(undefined, FIVE.slice(0, 1)), p = st.read().promises[0], was = st.read().rows[0];
+    const b = await brain([say('Written down.', [{ type, id: id ? p.id : '', text: 'read a book', due: day(st, 1), picture: 'book', outcome: '', excuse: '' }])]);
+    try { await hear(cfg({ openrouterBase: b.base }), st, words); } finally { b.close(); }
+    assert.deepEqual(st.read().rows[0], was, type); assert.deepEqual(st.read().promises.map(x => x.text), ['call my brother', 'read a book'], type);
+  }
+});
+test('row 3b: real corrections and postponements still work', () => {
+  const st = five(), id = i => st.read().promises[i].id;
+  st.apply([{ type: 'correct', id: id(0), text: 'call my mother' }], 'You wrote down "call my brother, tomorrow" wrong. I said call my mother'); assert.equal(st.read().rows[0].text, 'call my mother');
+  st.apply([{ type: 'correct', id: id(0), text: 'call my cousin' }], 'No, my cousin'); assert.equal(st.read().rows[0].text, 'call my cousin');
+  assert.equal(st.apply([{ type: 'reschedule', id: id(1), due: day(st, 4), text: 'go for a run' }], "I'll run on Friday instead")[0].type, 'postponed');
+  assert.equal(st.apply([{ type: 'reschedule', id: id(2), due: day(st, 4), text: '' }], 'Push it to Friday')[0].type, 'postponed');
+  assert.equal(st.read().rows.length, 5);
+  st.apply([{ type: 'correct', id: id(4), text: 'water the plants' }], "Actually I'll also water the plants"); assert.equal(st.read().rows.length, 6); assert.equal(st.read().rows[4].text, 'study maths');
+});
+test('row 4: updating the first or the last changes only that row', () => {
+  for (const t of [FIVE[0], FIVE[4]]) { const st = five(), was = others(st, t), place = places(st); end(st, t, 'kept'); assert.equal(others(st, t), was); assert.equal(rowFor(st, t).kind, 'kept'); assert.deepEqual(places(st), place); }
+});
+test('row 5: finishing in any order keeps every row in its place, with no duplicates', () => {
+  const st = five(), place = places(st);
+  for (const t of [2, 4, 0, 3, 1].map(i => FIVE[i])) { const was = others(st, t); end(st, t, 'kept'); end(st, t, 'broken'); assert.equal(others(st, t), was); }
+  assert.deepEqual(places(st), place); assert.deepEqual(st.read().rows.map(r => r.kind), Array(5).fill('kept'));
+});
+test('row 6: breaking one and postponing another keeps each story with its own row', () => {
+  const st = five(); end(st, 'go for a run', 'broken', 'too windy'); const later = () => st.apply([{ type: 'reschedule', id: st.read().promises[2].id, due: day(st, 3 + st.read().promises[2].slips), excuse: 'fell asleep' }]);
+  later(); later();
+  assert.deepEqual(st.read().rows.map(r => [r.kind, r.note]), [['pending', ''], ['broken', 'too windy'], ['excuse', 'fell asleep'], ['pending', ''], ['pending', '']]);
+});
+test('row 7: everything is still there after a restart', () => { const st = five(); end(st, 'go for a run', 'broken', 'rain'); assert.deepEqual(new Store(st.file.replace(/[^/]+$/, ''), 'UTC').read(), st.read()); });
+test('row 8: a sixth promise starts a new sweater and the full one is kept', () => live({ mock: true }, async ({ c, u, h, post }) => {
+  const st = new Store(c.dataDir, c.timezone); five(st); const was = st.read().rows, full = await (await fetch(u + '/api/sweater.svg', { headers: h })).text();
+  const [added] = st.apply([{ type: 'add_promise', text: 'wrap the gifts' }]); assert.deepEqual([added.sweater, added.slot], [1, 0]);
+  assert.deepEqual(st.read().rows.slice(0, 5), was); const s = await (await fetch(u + '/api/state', { headers: h })).json();
+  assert.deepEqual(s.sweaters.map(w => [w.n, w.counts.pending]), [[0, 5], [1, 1]]); assert.equal(s.promises.length, 6);
+  assert.equal(await (await fetch(u + '/api/sweater.svg?n=0', { headers: h })).text(), full);
+  const next = await (await fetch(u + '/api/sweater.svg', { headers: h })).text(); assert.match(next, /1 waiting, 4 empty/);
+  await post('say', { text: 'I called', act: { id: s.promises[0].id, outcome: 'kept' } }); assert.deepEqual([rowFor(st, FIVE[0]).sweater, rowFor(st, FIVE[0]).kind, st.read().rows.length], [0, 'kept', 6]);
+}));
+test('row 9: every slot opens its own promise', () => {
+  const s = five().read(), svg = sweater(s.rows), hits = [...svg.matchAll(/data-open="(\w+)"[^>]*aria-label="Row (\d)\. Waiting: ([^,]+),/g)];
+  assert.deepEqual(hits.map(h => [s.promises.find(p => p.id === s.rows.find(r => r.id === h[1]).promise).text, Number(h[2]), h[3]]), FIVE.map((t, i) => [t, i + 1, t]));
+});
+test('row 10: older memories get places without losing a row, and a copy is kept', () => {
+  const d = dir(), st = new Store(d, 'UTC'); five(st, [...FIVE, 'cook', 'sing']); const v3 = st.read();
+  const v2 = { ...v3, version: 2, rows: v3.rows.map(({ sweater: a, slot: b, ...r }) => r) }, raw = JSON.stringify(v2); fs.writeFileSync(st.file, raw);
+  assert.deepEqual(st.read(), v3); st.update(() => {}); assert.equal(fs.readFileSync(st.backup(2), 'utf8'), raw); assert.deepEqual(st.read(), v3);
+  st.apply([{ type: 'forget', id: v3.promises[6].id }]); five(st, ['swim']); assert.deepEqual(places(st).at(-1), ['swim', 1, 1]);
+});
+test('repeats get worse each time but keep the promise’s own picture', () => {
+  const base = { id: 'x', kind: 'broken', text: 'go for a run', note: '', day: '2026-12-29', seed: 5, slot: 0, sweater: 0 }, out = [0, 1, 2, 3].map(again => sweater([{ ...base, again }]));
+  assert.equal(new Set(out).size, 4); const eyes = s => s.split('fill="#fff" stroke="#222"').length; assert.ok(eyes(out[1]) < eyes(out[2]) && eyes(out[2]) < eyes(out[3]));
+  for (const again of [1, 3]) assert.notEqual(sweater([{ ...base, again }]), sweater([{ ...base, again, text: 'read a book' }]));
 });

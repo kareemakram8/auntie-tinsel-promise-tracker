@@ -28,17 +28,18 @@ async function render(s) {
   $('door').hidden = true; $('room').hidden = false;
   $('day').textContent = nice(s.today);
   ribbon(s);
-  const { kept, broken, excuse, pending } = s.counts;
-  const settled = kept + broken + excuse;
-  document.querySelector('.tag').hidden = !settled; $('score').textContent = s.ugliness + '%';
-  $('verdict').textContent = settled ? verdict(s.ugliness) : pending ? 'Still on the needles.' : '';
+  pickSweater(s);
+  const one = s.sweaters.find(w => w.n === shown) || { counts: s.counts, ugliness: 0 }, { kept, broken, excuse, pending } = one.counts;
+  const settled = kept + broken + excuse, ever = s.counts.kept + s.counts.broken + s.counts.excuse, left = 5 - settled - pending;
+  document.querySelector('.tag').hidden = !settled; $('score').textContent = one.ugliness + '%';
+  $('verdict').textContent = settled ? verdict(one.ugliness) : pending ? 'Still on the needles.' : '';
   const parts = [[kept, 'kept'], [broken, 'broken'], [excuse, 'postponed'], [pending, 'waiting']].filter(([n]) => n).map(([n, w]) => `${n} ${w}`);
   $('tally').textContent = parts.join(', ');
   // The three samples stay until a promise of yours has shown how it works.
-  $('legend').hidden = settled > 0; if (!settled) legend(); $('save').hidden = !s.rows.length;
-  $('room').classList.toggle('first', s.promises.length === 1 && pending === 1);
-  $('taphint').textContent = pending && !settled ? 'It stays half knitted until she knows what you did.' : 'Tap any row for its story.';
-  $('taphint').hidden = !s.rows.length; $('toast').hidden = !(kept + broken + excuse);
+  $('legend').hidden = ever > 0; if (!ever) legend(); $('save').hidden = !s.rows.length;
+  $('room').classList.toggle('first', s.promises.length === 1 && s.counts.pending === 1);
+  $('taphint').textContent = (pending && !ever ? 'It stays half knitted until she knows what you did.' : 'Tap any row for its story.') + (left > 0 && shown === s.sweaters.at(-1)?.n ? ` ${left} empty ${left === 1 ? 'row' : 'rows'} left.` : '');
+  $('taphint').hidden = !s.rows.length; $('toast').hidden = !ever;
   $('hints').hidden = s.promises.length > 0;
   unread = s.messages.filter(m => m.unread); $('voicemail').hidden = !unread.length;
   $('voicemail').textContent = unread.length > 1 ? `Auntie left you ${unread.length} voicemails. Play the first` : 'Auntie left you a voicemail. Play it';
@@ -46,10 +47,20 @@ async function render(s) {
   await renderSweater(s);
   renderPromises(s);                                    // after the sweater: each tag borrows its row's knitting
   layStrand();
-  const old = s.rows.length - drawn.rows.size;          // rows too old to fit on the sweater
-  $('oldrows').hidden = old < 1; $('oldrows').textContent = `See ${old} older ${old === 1 ? 'row' : 'rows'}`;
+  const at = s.sweaters.findIndex(w => w.n === shown), all = s.sweaters.length;
+  $('shelf').hidden = all < 2; $('shelfText').textContent = `Sweater ${at + 1} of ${all}`;
+  $('olderSweater').disabled = at < 1; $('newerSweater').disabled = at === all - 1;
 }
-$('oldrows').onclick = () => openStory(now.rows[now.rows.length - drawn.rows.size - 1].id);
+// Five rows to a sweater. She shows the one that just changed, or the one she is
+// working on, until you ask for another.
+let shown = 0;
+function pickSweater(s) {
+  const changed = drawn ? s.rows.filter(r => drawn.looks.get(r.id) !== look(r)) : [];
+  if (changed.length) shown = changed.at(-1).sweater;
+  else if (!drawn || !s.sweaters.some(w => w.n === shown)) shown = s.sweaters.at(-1)?.n ?? 0;
+}
+const browse = step => async () => { const i = now.sweaters.findIndex(w => w.n === shown) + step; if (!now.sweaters[i]) return; shown = now.sweaters[i].n; await render(now); const b = $(step < 0 ? 'olderSweater' : 'newerSweater'); (b.disabled ? $(step < 0 ? 'newerSweater' : 'olderSweater') : b).focus({ preventScroll: true }); };
+$('olderSweater').onclick = browse(-1); $('newerSweater').onclick = browse(1);
 
 // Six finished tags fill whole rows. The rest fold away only when there are
 // enough of them to be worth a button, never for one or two.
@@ -113,13 +124,13 @@ function draft(text, act) { intent = act ? { ...act, start: text } : null; const
 let drawn = null;                                       // what is on screen: row id -> { kind, slips, html }
 const look = r => `${r.kind}:${r.slips || 0}`;
 async function renderSweater(s) {
-  const sign = JSON.stringify(s.rows.map(r => [r.id, look(r), r.text]));
+  const sign = shown + JSON.stringify(s.rows.map(r => [r.id, look(r), r.text]));
   if (drawn?.sign === sign) return;
   let svg = s.svg;                                      // the made-up week brings its own
-  if (!svg) { const res = await fetch('/api/sweater.svg'); if (!res.ok) return; svg = await res.text(); }
+  if (!svg) { const res = await fetch('/api/sweater.svg?n=' + shown); if (!res.ok) return; svg = await res.text(); }
   $('sweater').innerHTML = svg;            // our own server-drawn SVG, text escaped there
-  const next = { sign, rows: new Map(), at: [] };
-  $('sweater').querySelectorAll('.band').forEach(b => { next.at.push(b.innerHTML); if (b.dataset.row) next.rows.set(b.dataset.row, b.innerHTML); });
+  const next = { sign, sweater: shown, rows: new Map(), cutAt: new Map(), at: [] };
+  $('sweater').querySelectorAll('.band').forEach(b => { next.at.push(b.innerHTML); if (b.dataset.row) { next.rows.set(b.dataset.row, b.innerHTML); next.cutAt.set(b.dataset.row, Number(b.dataset.swatch)); } });
   next.bits = new Map([...$('sweater').querySelectorAll('.bits')].map(b => [b.dataset.for, b.innerHTML]));
   next.looks = new Map(s.rows.map(r => [r.id, look(r)]));
   const was = drawn; drawn = next;
@@ -127,12 +138,12 @@ async function renderSweater(s) {
   const changed = s.rows.filter(r => was.looks.get(r.id) !== look(r) && next.rows.has(r.id));
   if (!changed.length) return;
   $('sweater').querySelector(`[data-open="${changed.at(-1).id}"]`)?.scrollIntoView({ block: narrow.matches ? 'center' : 'nearest', behavior: calm.matches ? 'auto' : 'smooth' });
-  if (!calm.matches) changed.slice(-4).forEach((r, i) => knit(r, was.rows.get(r.id) ?? was.at[s.rows.indexOf(r)] ?? '', i * 350));
+  if (!calm.matches) changed.slice(-4).forEach((r, i) => knit(r, was.rows.get(r.id) ?? (was.sweater === shown ? was.at[r.slot] : '') ?? '', i * 350));
 }
 
 // A piece of one row, cut from the sweater on screen. Our own drawing, no user text in it.
-const cut = (band, bits, w, times = 1) => band ? `<svg viewBox="0 0 ${w} ${81 * times}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${band}<rect width="${w}" height="${81 * times}" fill="url(#ply)"/>${bits || ''}${times > 1 ? `<g transform="translate(0 81)">${band}${bits || ''}</g>` : ''}</svg>` : '';
-const swatch = (id, w, times) => cut(drawn?.rows.get(id), drawn?.bits.get(id), w, times);
+const cut = (band, bits, w, times = 1, from = 0) => band ? `<svg viewBox="${from} 0 ${w} ${81 * times}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${band}<rect x="${from}" width="${w}" height="${81 * times}" fill="url(#ply)"/>${bits || ''}${times > 1 ? `<g transform="translate(0 81)">${band}${bits || ''}</g>` : ''}</svg>` : '';
+const swatch = (id, w, times) => cut(drawn?.rows.get(id), drawn?.bits.get(id), w, times, w < 500 ? Math.min(560 - w, drawn?.cutAt.get(id) || 0) : 0);
 // Rows still on the sweater are cut from it. Older ones are fetched once and kept.
 const scraps = new Map();
 async function patch(box, id, w, times) {
@@ -141,15 +152,15 @@ async function patch(box, id, w, times) {
   try {
     if (!scraps.has(id)) scraps.set(id, api('scrap/' + id));
     const s = await scraps.get(id);
-    if (box.dataset.row === id) box.innerHTML = cut(s.band, s.bits, w, times);
+    if (box.dataset.row === id) box.innerHTML = cut(s.band, s.bits, w, times, w < 500 ? Math.min(560 - w, s.at) : 0);
   } catch { scraps.delete(id); }                       // plain wool is fine
 }
 let legendDone = false;
 async function legend() {
   if (legendDone) return; legendDone = true;
   try {
-    const doc = new DOMParser().parseFromString(await (await fetch('/sample.svg')).text(), 'image/svg+xml'), get = (sel) => doc.querySelector(sel)?.innerHTML;
-    document.querySelector('#legend ul').replaceChildren(...[['s0', 'Keep it'], ['s3', 'Postpone it'], ['s1', 'Break it']].map(([id, word]) => { const li = el('li'); li.innerHTML = cut(get(`.band[data-row="${id}"]`), get(`.bits[data-for="${id}"]`), 220); li.append(el('b', '', word)); return li; }));
+    const doc = new DOMParser().parseFromString(await (await fetch('/sample.svg')).text(), 'image/svg+xml'), get = (sel) => doc.querySelector(sel)?.innerHTML, from = id => Math.min(340, Number(doc.querySelector(`.band[data-row="${id}"]`)?.dataset.swatch) || 0);
+    document.querySelector('#legend ul').replaceChildren(...[['s0', 'Keep it'], ['s3', 'Postpone it'], ['s1', 'Break it']].map(([id, word]) => { const li = el('li'); li.innerHTML = cut(get(`.band[data-row="${id}"]`), get(`.bits[data-for="${id}"]`), 220, 1, from(id)); li.append(el('b', '', word)); return li; }));
   } catch { legendDone = false; }
 }
 
@@ -181,7 +192,7 @@ function sway() { if (yarnOn) return; yarnOn = true; const step = t => { if (lay
 addEventListener('scroll', () => { if (!$('room').hidden && !yarnOn && !narrow.matches) layStrand(); }, { passive: true });
 new ResizeObserver(() => { if (!$('room').hidden) layStrand(); }).observe($('room'));
 
-const W = 44, H = 9, SW = 10, SH = 9, TIME = { pending: 1300, kept: 2300, broken: 2000, excuse: 1500 };
+const W = 56, H = 9, SW = 10, SH = 9, TIME = { pending: 1300, kept: 2300, broken: 2000, excuse: 1500 };
 function knit(row, before, delay) {
   const root = $('sweater').querySelector('svg'), band = root.querySelector(`.band[data-row="${row.id}"]`);
   const bits = root.querySelector(`.bits[data-for="${row.id}"]`);
@@ -216,7 +227,7 @@ function finish(row, band, bits) {
   if (row.kind === 'kept') {
     const glow = svgEl('g', { 'pointer-events': 'none' });
     glow.append(svgEl('path', { d: 'M0 0h50l-24 81h-50z', fill: '#fff', opacity: .45, class: 'shine' }));
-    for (let i = 0; i < 9; i++) { const s = svgEl('g', { transform: `translate(${25 + i * 48} ${14 + (i * 37) % 56})` }), p = svgEl('path', { d: 'M0-15L4-4 15 0 4 4 0 15-4 4-15 0-4-4z', fill: '#fff3c4', class: 'spark' }); p.style.animationDelay = `${i * 80}ms`; s.append(p); glow.append(s); }
+    for (let i = 0; i < 11; i++) { const s = svgEl('g', { transform: `translate(${25 + i * 48} ${14 + (i * 37) % 56})` }), p = svgEl('path', { d: 'M0-15L4-4 15 0 4 4 0 15-4 4-15 0-4-4z', fill: '#fff3c4', class: 'spark' }); p.style.animationDelay = `${i * 80}ms`; s.append(p); glow.append(s); }
     band.append(glow); setTimeout(() => glow.remove(), 2000);
   }
 }
@@ -245,17 +256,18 @@ let storyAt = 0;
 function openStory(id) {
   storyAt = now.rows.findIndex(r => r.id === id); if (storyAt < 0) return;
   const r = now.rows[storyAt], p = now.promises.find(p => p.id === r.promise);
-  patch($('storySwatch'), r.id, 440); $('storyTitle').textContent = r.text; $('storyStatus').textContent = STATUS[r.kind];
+  patch($('storySwatch'), r.id, 560); $('storyTitle').textContent = r.text; $('storyStatus').textContent = STATUS[r.kind];
   const facts = [];
+  facts.push(['Place', `Row ${r.slot + 1}${now.sweaters.length > 1 ? ` of sweater ${now.sweaters.findIndex(w => w.n === r.sweater) + 1}` : ''}`]);
   if (p) {
     facts.push(['Made', nice(p.made)], ['Due', p.firstDue && p.firstDue !== p.due ? `${nice(p.due)} (first due ${nice(p.firstDue)})` : nice(p.due)]);
     if (p.nags) facts.push(['Auntie asked', p.nags === 1 ? 'Once' : `${p.nags} times`]);
     if (r.streak > 2) facts.push(['Gold thread', `${r.streak} kept in a row`]);
-    if (r.again) facts.push(['Repeat offence', 'She has heard this one before']);
+    if (r.again) facts.push(['Repeat offence', Number(r.again) > 1 ? `She has heard this one ${times(Number(r.again))} before` : 'She has heard this one before']);
     if (p.closed) facts.push([p.status === 'kept' ? 'Kept on' : 'Broken on', nice(p.closed)]);
     const ex = p.excuses.filter(e => e.text !== 'no excuse given');
-    facts.push(['First excuse', ex.length ? `"${ex[0].text}"` : 'None given']);
-    ex.slice(1).forEach((e, i) => facts.push([`Excuse ${i + 2}`, `"${e.text}"`]));
+    facts.push(['First excuse', ex.length ? `"${ex[0].text}" (${nice(ex[0].day)})` : 'None given']);
+    ex.slice(1).forEach((e, i) => facts.push([`Excuse ${i + 2}`, `"${e.text}" (${nice(e.day)})`]));
   } else { facts.push(['Knitted', nice(r.day)]); if (r.note) facts.push(['Excuse', `"${r.note}"`]); }
   $('storyFacts').replaceChildren(...facts.flatMap(([k, v]) => [el('dt', '', k), el('dd', '', v)]));
   $('storySaid').textContent = r.comment ? `“${r.comment}”` : 'Auntie knitted this one before she started keeping notes.';
@@ -269,7 +281,7 @@ $('older').onclick = () => openStory(now.rows[storyAt - 1].id); $('newer').oncli
 $('storyClose').onclick = () => $('story').close(); $('speechClose').onclick = () => $('speech').close();
 $('speech').onclose = () => hush();
 
-const SAID = { added: c => `New row started: ${c.text}, due ${nice(c.due)}`, already: c => `Already on her list: ${c.text}`, kept: c => `Kept: ${c.text}`, broken: c => `Broken: ${c.text}`, postponed: c => `Moved to ${nice(c.due)}: ${c.text}`, corrected: c => `Corrected: ${c.text}, due ${nice(c.due)}`, forgotten: c => `Taken off the list: ${c.text}`, full: () => 'Her notebook is full' };
+const SAID = { added: c => `${c.slot === 0 && c.sweater ? 'Your sweater is full, so she cast on a new one' : 'New row started'}: ${c.text}, due ${nice(c.due)}`, already: c => `Already on her list: ${c.text}`, kept: c => `Kept: ${c.text}`, broken: c => `Broken: ${c.text}`, postponed: c => `Moved to ${nice(c.due)}: ${c.text}`, corrected: c => `Corrected: ${c.text}, due ${nice(c.due)}`, forgotten: c => `Taken off the list: ${c.text}`, full: () => 'Her notebook is full' };
 function showChanges(list = []) { $('changes').replaceChildren(...list.map(c => el('li', c.type === 'broken' ? 'bad' : c.type === 'postponed' ? 'slip' : '', SAID[c.type](c)))); }
 
 let lastSaid = null;
@@ -500,7 +512,7 @@ async function portrait() {
 $('cardClose').onclick = () => $('cardbox').close();
 $('save').onclick = async () => {
   try {
-    const text = await (await fetch('/api/sweater.svg')).text(), s = now;
+    const text = await (await fetch('/api/sweater.svg?n=' + shown)).text(), s = now.sweaters.find(w => w.n === shown);
     const [, , w, h] = text.match(/viewBox="([^"]+)"/)[1].split(' ').map(Number);
     const img = new Image(); img.src = URL.createObjectURL(new Blob([text.replace('<svg ', `<svg width="${w}" height="${h}" `)], { type: 'image/svg+xml' }));
     await img.decode(); await Promise.all(['90px "Bagel Fat One"', '700 40px "Atkinson Hyperlegible"'].map(f => document.fonts.load(f))).catch(() => {});

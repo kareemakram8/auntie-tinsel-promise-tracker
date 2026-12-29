@@ -51,6 +51,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:12px}he
 .talking .smile,.talking .frown,.talking .smirk{display:none!important}.talking .talk{display:block;animation:talk .22s infinite alternate;transform-origin:130px 170px}.thinking .needles{animation:knit .3s infinite alternate}
 
 /* The sweater */
+#shelf{display:flex;justify-content:center;align-items:center;gap:14px;margin:12px 0;flex-wrap:wrap}#shelf[hidden]{display:none}#shelf p{margin:0}
 #hang{position:relative;max-width:660px;margin:0 auto}#sweater svg{display:block;width:100%;height:auto}#sweater.horror svg{animation:horror .12s 7 alternate}
 .tag{position:absolute;right:2%;top:0;background:var(--gold);color:var(--ink);padding:16px 18px 12px;clip-path:polygon(22% 0,78% 0,100% 26%,100% 100%,0 100%,0 26%);transform:rotate(7deg);line-height:1.1;font-weight:700}.tag strong{display:block;font:400 1.9rem/1 var(--display)}.tag:before{content:"";display:block;width:11px;height:11px;border-radius:50%;background:var(--pine);margin:-6px auto 6px}
 #verdict{font:400 1.45rem/1.2 var(--display)}#legend:not([hidden])+#verdict:not(:empty){margin-top:18px}#tally,#taphint{display:inline}#tally:not(:empty):after{content:". "}#oldrows{display:flex;margin:10px auto 0!important}#oldrows{margin:0 0 12px}#wardrobe .actions{margin-top:12px}
@@ -74,7 +75,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0}dt{font-wei
 
 .pop{transform-box:fill-box;transform-origin:center;animation:pop .45s cubic-bezier(.3,1.8,.5,1) both}.spool{transform-box:fill-box;transform-origin:top;animation:spool .7s ease-out both}.spark{transform-box:fill-box;transform-origin:center;animation:spark .9s ease-out both}.shine{animation:shine .9s ease-in-out both}
 @keyframes feed{to{stroke-dashoffset:-24}}@keyframes cheer{to{transform:translate(30px,28px)}}@keyframes gasp{to{transform:rotate(3deg) translateY(-3px)}}
-@keyframes horror{from{transform:rotate(-.8deg) translateX(-4px)}to{transform:rotate(.8deg) translateX(4px)}}@keyframes pop{from{transform:scale(0) rotate(-90deg)}}@keyframes spool{from{transform:scaleY(0)}}@keyframes spark{0%{transform:scale(0)}40%{transform:scale(1.3) rotate(45deg)}100%{transform:scale(0) rotate(90deg)}}@keyframes shine{from{transform:translateX(-120px)}to{transform:translateX(560px)}}
+@keyframes horror{from{transform:rotate(-.8deg) translateX(-4px)}to{transform:rotate(.8deg) translateX(4px)}}@keyframes pop{from{transform:scale(0) rotate(-90deg)}}@keyframes spool{from{transform:scaleY(0)}}@keyframes spark{0%{transform:scale(0)}40%{transform:scale(1.3) rotate(45deg)}100%{transform:scale(0) rotate(90deg)}}@keyframes shine{from{transform:translateX(-120px)}to{transform:translateX(680px)}}
 @keyframes talk{to{transform:scaleY(.35)}}@keyframes knit{to{transform:translateY(-6px)}}@keyframes roll{to{transform:rotate(360deg)}}@keyframes ring{to{transform:rotate(1.5deg)}}
 
 @media(max-width:900px){
@@ -82,3 +83,5 @@ main{grid-template:"chat" "sweater" "ledger"/minmax(0,1fr);padding:16px 16px 110
 #door{grid-template-columns:minmax(0,520px);padding:20px 16px;gap:20px;align-content:center}#door>img{width:64%;margin:auto;order:2}.welcome .portrait{width:200px}
 .tag{transform:rotate(7deg) scale(.8);transform-origin:top right;right:0;top:-10px}#legend ul{gap:8px}dialog{padding:20px}#storySwatch{margin:-20px -20px 16px}dialog .actions button{flex:1 1 40%}#ledger header{flex-wrap:wrap}#drawer li{grid-template-columns:1fr;margin-bottom:8px}#ribbon{justify-content:space-between;flex-wrap:nowrap;padding:6px 12px}#ribbon p{font-size:.95rem;line-height:1.25}#ribbon button{padding:8px 12px;font-size:.92rem}#ribbon div{flex:none}.story #changes{display:none}.story #room{padding-top:10px;gap:14px}.story #talk{margin:2px auto}.story #talk svg{width:72px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* On a phone the sweater runs edge to edge, so each row is tall enough for a thumb. */
+@media(max-width:900px){#hang{margin-inline:-16px}}@media(min-width:693px) and (max-width:900px){#hang{margin-inline:auto}}

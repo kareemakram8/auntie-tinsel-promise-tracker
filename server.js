@@ -9,7 +9,7 @@ import { hear, nag, toast, remark, plainly, tender, QUICK } from './lib/auntie.j
 import { gzipSync } from 'node:zlib';
 import { story, LINES } from './lib/story.js';
 import { listen, speak, pieces, key, VOICES, SAMPLE, HEARING } from './lib/voice.js';
-import { sweater, scrap, ugliness, tally } from './lib/sweater.js';
+import { sweater, scrap, ugliness, tally, wardrobe } from './lib/sweater.js';
 
 // Everything the page needs is loaded once at startup, so the page and the
 // server behind it are always the same version. BUILD names that version.
@@ -19,7 +19,7 @@ const FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['ap
   '/bagel.woff2': ['bagel.woff2', 'font/woff2'], '/atkinson-400.woff2': ['atkinson-400.woff2', 'font/woff2'], '/atkinson-700.woff2': ['atkinson-700.woff2', 'font/woff2'] };
 const PAGE = Object.fromEntries(Object.entries(FILES).map(([url, [f, type]]) => [url, [fs.readFileSync(path.join(PUBLIC, f)), type]]));
 // A made-up sweater for the front door and the first-visit samples. Nobody's promises.
-PAGE['/sample.svg'] = [sweater([['kept', 'call my brother', 5], ['broken', 'go for a run', 24], ['kept', 'bake a cake', 9], ['excuse', 'read a book', 3], ['broken', 'go to the gym', 8], ['kept', 'wrap the gifts', 2]].map(([kind, text, seed], i) => ({ id: `s${i}`, kind, text, seed, note: '', day: '2026-12-25', slips: kind === 'excuse' ? 2 : 0 }))), 'image/svg+xml'];
+PAGE['/sample.svg'] = [sweater([['kept', 'call my brother', 5], ['broken', 'go for a run', 24], ['kept', 'bake a cake', 9], ['excuse', 'read a book', 3], ['broken', 'go to the gym', 8]].map(([kind, text, seed], i) => ({ id: `s${i}`, kind, text, seed, note: '', day: '2026-12-25', slips: kind === 'excuse' ? 2 : 0 }))), 'image/svg+xml'];
 export const BUILD = crypto.createHash('sha256').update(['server.js', ...['lib', 'public'].flatMap(d => fs.readdirSync(path.join(ROOT, d)).sort().map(f => path.join(d, f)))].map(f => fs.readFileSync(path.join(ROOT, f))).join('\0')).digest('hex').slice(0, 10);
 class Oops extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 
@@ -46,7 +46,7 @@ export function createServer(cfg) {
   const voiceOf = s => VOICES.some(v => v.id === s.voice) ? s.voice : cfg.voice;
   let held = null;                                 // words waiting for your yes: { text, at }
 
-  const view = st => { const s = st.read(); return { build: BUILD, today: st.today(s), promises: s.promises, facts: s.facts, messages: s.messages.slice(-40), rows: s.rows, ugliness: ugliness(s.rows), counts: tally(s.rows) }; };
+  const view = st => { const s = st.read(); return { build: BUILD, today: st.today(s), promises: s.promises, facts: s.facts, messages: s.messages.slice(-40), rows: s.rows.toSorted((a, b) => a.sweater - b.sweater || a.slot - b.slot), ugliness: ugliness(s.rows), counts: tally(s.rows), sweaters: wardrobe(s.rows).map(({ n, counts, ugliness }) => ({ n, counts, ugliness })) }; };
   const state = () => { const r = real.read(); return { ...view(store), voice: voiceOf(r), voices: VOICES, thinking: QUICK.thinking, mock: cfg.mock, practice: store === practice, skipped: practice.read().dayOffset, ahead: store === real ? r.dayOffset : 0 }; };
   const tale = story(view, sweater), taleJson = JSON.stringify(tale);
   const spend = () => { if (!real.spend(cfg.dailyLimit)) throw new Oops(429, "Auntie has talked herself hoarse for today. She'll be back tomorrow."); };
@@ -96,9 +96,12 @@ export function createServer(cfg) {
     return { ...out, heard: text, state: state() };
   };
 
+  // The sweater asked for, or the one she is working on.
+  const oneSweater = n => { const all = wardrobe(store.read().rows); return ((n !== null && all.find(w => w.n === Number(n))) || all.at(-1))?.rows || []; };
+
   const routes = {
     'GET /api/state': async () => { rehearse(); return state(); },
-    'GET /api/sweater.svg': async (req, res) => send(res, 200, 'image/svg+xml', sweater(store.read().rows)),
+    'GET /api/sweater.svg': async (req, res) => send(res, 200, 'image/svg+xml', sweater(oneSweater(new URL(req.url, 'http://x').searchParams.get('n')))),
     'GET /api/export': async (req, res) => { res.setHeader('content-disposition', 'attachment; filename="auntie-tinsel-memory.json"'); send(res, 200, 'application/json', JSON.stringify(store.read(), null, 2)); },
     'POST /api/say': async req => {
       const sent = JSON.parse(await body(req, 1e4)), text = clean(sent.text, 1000);
@@ -146,7 +149,7 @@ export function createServer(cfg) {
       const w = store.week();
       if (!w.kept.length && !w.broken.length && !w.postponed.length) throw new Oops(409, 'Nothing to toast yet, dear. Keep, break or postpone a promise first.');
       spend(); before = null;
-      return { ...(await toast(cfg, store, ugliness(store.read().rows))), state: state() };
+      return { ...(await toast(cfg, store, wardrobe(store.read().rows).findLast(w => w.counts.pending < w.rows.length)?.ugliness ?? 0)), state: state() };
     }),
     'POST /api/read': async req => { const { id } = JSON.parse(await body(req, 1e3) || '{}'); store.update(s => s.messages.forEach(m => { if (m.id === id) delete m.unread; })); return state(); },
     'POST /api/set-voice': async req => {
