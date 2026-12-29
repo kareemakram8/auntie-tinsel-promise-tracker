@@ -7,7 +7,7 @@ import { loadConfig } from './lib/config.js';
 import { Store, clean } from './lib/store.js';
 import { hear, nag, toast } from './lib/auntie.js';
 import { listen, speak, pieces, VOICES, SAMPLE } from './lib/voice.js';
-import { sweater, ugliness, tally } from './lib/sweater.js';
+import { sweater, scrap, ugliness, tally } from './lib/sweater.js';
 
 // Everything the page needs is loaded once at startup, so the page and the
 // server behind it are always the same version. BUILD names that version.
@@ -172,6 +172,12 @@ export function createServer(cfg) {
       }
       const sample = req.method === 'GET' && url.pathname.startsWith('/api/voice-sample/') && VOICES.find(v => v.id === url.pathname.slice(18));
       if (sample) return play(res, SAMPLE, sample.id);
+      const piece = req.method === 'GET' && url.pathname.match(/^\/api\/scrap\/([\w-]{1,40})$/);
+      if (piece) {
+        const row = store.read().rows.find(r => r.id === piece[1]);
+        if (!row) throw new Oops(404, 'Not found');
+        return json(res, 200, scrap(row));
+      }
       const route = routes[`${req.method} ${url.pathname}`];
       if (!route) throw new Oops(404, 'Not found');
       const out = await route(req, res);

@@ -47,13 +47,24 @@ async function render(s) {
 }
 $('oldrows').onclick = () => openStory(now.rows[now.rows.length - drawn.rows.size - 1].id);
 
+const FEW = 5, BATCH = 12; let finishedShown = FEW;
+$('more').onclick = () => {
+  const first = now.promises.filter(p => p.status === 'open').length + finishedShown, all = now.promises.length;
+  const opening = first < all; finishedShown = opening ? finishedShown + BATCH : FEW;
+  renderPromises(now);
+  (opening ? $('promises').children[first].querySelector('.name') : $('more')).focus({ preventScroll: !opening });
+};
 function renderPromises(s) {
-  const items = [...s.promises.filter(p => p.status === 'open').sort((a, b) => a.due.localeCompare(b.due)), ...s.promises.filter(p => p.status !== 'open').slice(-5).reverse()];
+  const finished = s.promises.filter(p => p.status !== 'open').map((p, i) => [p, i]).sort(([a, i], [b, j]) => (b.closed || '').localeCompare(a.closed || '') || j - i).map(([p]) => p);
+  const items = [...s.promises.filter(p => p.status === 'open').sort((a, b) => a.due.localeCompare(b.due)), ...finished.slice(0, finishedShown)];
+  const left = finished.length - finishedShown;
+  $('more').hidden = finished.length <= FEW;
+  $('more').textContent = left > 0 ? `Show ${Math.min(left, BATCH)} older ${left === 1 ? 'promise' : 'promises'}` : 'Show fewer';
   $('promises').replaceChildren(...items.map(p => {
     const li = el('li', p.status), late = p.status === 'open' && p.due < s.today;
     const name = el('button', 'name', p.text), row = s.rows.find(r => r.promise === p.id);
     name.onclick = () => row && openStory(row.id);
-    const about = el('div', 'about'), knitted = el('span', 'swatch'); knitted.innerHTML = row ? swatch(row.id, 110, 2) : ''; knitted.setAttribute('aria-hidden', 'true');
+    const about = el('div', 'about'), knitted = el('span', 'swatch'); if (row) patch(knitted, row.id, 110, 2); knitted.setAttribute('aria-hidden', 'true');
     li.append(knitted, about);
     about.append(name, el('span', late ? 'when late' : 'when', p.status !== 'open' ? (p.status === 'kept' ? 'Kept' : 'Broken') : late ? 'Overdue' : p.due === s.today ? 'Due today' : `Due ${nice(p.due)}`));
     if (p.status === 'open') {
@@ -95,6 +106,17 @@ async function renderSweater(s) {
 // A piece of one row, cut from the sweater on screen. Our own drawing, no user text in it.
 const cut = (band, bits, w, times = 1) => band ? `<svg viewBox="0 0 ${w} ${81 * times}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${band}${bits || ''}${times > 1 ? `<g transform="translate(0 81)">${band}${bits || ''}</g>` : ''}</svg>` : '';
 const swatch = (id, w, times) => cut(drawn?.rows.get(id), drawn?.bits.get(id), w, times);
+// Rows still on the sweater are cut from it. Older ones are fetched once and kept.
+const scraps = new Map();
+async function patch(box, id, w, times) {
+  box.innerHTML = swatch(id, w, times); box.dataset.row = id;
+  if (box.innerHTML) return;
+  try {
+    if (!scraps.has(id)) scraps.set(id, api('scrap/' + id));
+    const s = await scraps.get(id);
+    if (box.dataset.row === id) box.innerHTML = cut(s.band, s.bits, w, times);
+  } catch { scraps.delete(id); }                       // plain wool is fine
+}
 let legendDone = false;
 async function legend() {
   if (legendDone) return; legendDone = true;
@@ -111,7 +133,9 @@ function layStrand(t = 0) {
   if (!end || !ball.width) return;
   const to = end.getBoundingClientRect(), below = to.top > ball.bottom || narrow.matches, A = below ? [ball.left - room.left + 6, ball.top + ball.height / 2 - room.top] : [ball.left + ball.width / 2 - room.left, ball.top + ball.height * .8 - room.top], B = [to.left - room.left + 6, to.top + to.height / 2 - room.top];
   // On a phone it hangs down the left margin, clear of the words.
-  const C = below ? [-50, A[1] + 10] : [A[0] + 150, A[1] + 90], D = below ? [-50, B[1] - 10] : [B[0] - 110, B[1] + 130];
+  // Beside a long sweater it climbs the gap between the columns.
+  const gap = $('ledger').getBoundingClientRect().left - room.left - 24, climbs = !below && A[1] - B[1] > 420;
+  const C = below ? [-50, A[1] + 10] : climbs ? [gap, A[1] + 40] : [A[0] + 150, A[1] + 90], D = below ? [-50, B[1] - 10] : climbs ? [gap, B[1] + 60] : [B[0] - 110, B[1] + 130];
   const heard = $('talk').getAttribute('aria-pressed') === 'true', spoken = $('auntie').classList.contains('talking'), amp = calm.matches ? 0 : heard ? 3 + level * 26 : spoken ? 5 + 4 * Math.sin(t / 90) : 0;
   let d = '';
   for (let i = 0; i <= 70; i++) {
@@ -171,7 +195,7 @@ let storyAt = 0;
 function openStory(id) {
   storyAt = now.rows.findIndex(r => r.id === id); if (storyAt < 0) return;
   const r = now.rows[storyAt], p = now.promises.find(p => p.id === r.promise);
-  $('storySwatch').innerHTML = swatch(r.id, 440); $('storyTitle').textContent = r.text; $('storyStatus').textContent = STATUS[r.kind];
+  patch($('storySwatch'), r.id, 440); $('storyTitle').textContent = r.text; $('storyStatus').textContent = STATUS[r.kind];
   const facts = [];
   if (p) {
     facts.push(['Made', nice(p.made)], ['Due', p.firstDue && p.firstDue !== p.due ? `${nice(p.due)} (first due ${nice(p.firstDue)})` : nice(p.due)]);
@@ -309,7 +333,7 @@ $('skip').onclick = () => turn(async () => { await render(await post('skip-day')
 let sure = 0;
 $('reset').onclick = async () => {
   if (Date.now() - sure > 4000) { sure = Date.now(); $('reset').textContent = 'Erase everything? Tap again'; setTimeout(() => { $('reset').textContent = 'Start over'; }, 4000); return; }
-  sure = 0; await turn(async () => ({ state: await post('reset') })); hello();
+  sure = 0; await turn(async () => ({ state: await post('reset') })); finishedShown = FEW; scraps.clear(); hello();
 };
 // On a phone, a smaller ball of yarn follows you down the page.
 $('dock').onclick = () => $('talk').click();

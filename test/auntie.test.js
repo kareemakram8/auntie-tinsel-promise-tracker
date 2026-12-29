@@ -322,3 +322,8 @@ test('she speaks in pieces, starting before the page asks', async () => {
     assert.equal(await (await fetch(`${u}/api/speech/${o.message.id}/1`, { headers: h })).text(), 'I shall hold you to it.'); assert.equal((await fetch(`${u}/api/speech/${o.message.id}/2`, { headers: h })).status, 404); assert.equal(spoken.length, 2);
   }); } finally { gate.close(); _reset(); }
 });
+test('old rows can be fetched alone, only by you', () => live({ mock: true }, async ({ c, u, h }) => {
+  const st = new Store(c.dataDir, c.timezone); st.apply([{ type: 'add_promise', text: '<b>run' }]); const id = st.read().rows[0].id;
+  const r = await fetch(u + '/api/scrap/' + id, { headers: h }), j = await r.json(); assert.ok(j.band.startsWith('<path') && !(j.band + j.bits).includes('<b>'));
+  assert.equal((await fetch(u + '/api/scrap/nope', { headers: h })).status, 404); assert.equal((await fetch(u + '/api/scrap/' + id)).status, 401);
+}));

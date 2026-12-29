@@ -32,18 +32,21 @@ Pine, berry, cream and gold; Bagel Fat One and Atkinson Hyperlegible; the sweate
 
 ## Tests executed
 
-- 59 of 59 browser checks passed in Chromium, covering every feature and the new states.
+- 68 of 68 browser checks passed in Chromium, covering every feature and the new states.
 - At 320, 390, 768, 1024 and 1440 px wide: no sideways scrolling, and every visible control in the room is at least 44x44 px.
 - Text contrast is at least 4.5 to 1 for the text measured in the main room at desktop and phone size.
 - Keyboard: the first 12 stops all show focus, starting with the talk button.
 - Reduced motion turns off the animations and keeps the yarn still.
-- 33 of 33 automated tests passed.
+- 34 of 34 automated tests passed.
 
 ## Not tested
 
 - **Real people.** These are design checks, not usability sessions. Watch a friend make a first promise without helping.
 - Real phones, Safari, Firefox and screen readers.
 
-## Next, if there is time
+## Added afterwards
 
-- A long list of finished promises is limited to the last five tags. Older ones are reached through the sweater.
+- Every finished promise is now reachable: the newest five show first, then twelve more at a time.
+- Promises too old to still be on the sweater get their own knitting back, on the tag and in the story.
+- With a long sweater, the yarn climbs between the columns instead of crossing the text.
+- Checked with 40 finished promises.
