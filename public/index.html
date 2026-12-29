@@ -4,26 +4,18 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Auntie Tinsel</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='44' fill='%23c22f3f'/><path d='M12 38q38 30 76 0M8 55q42 34 84 0M22 78q28-30 56 0' stroke='%23ffd9a0' stroke-width='6' fill='none'/></svg>">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="preload" href="/bagel.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<form id="door" hidden>
-  <h1>Auntie Tinsel</h1>
-  <label for="code">Who is it? Give the passcode.</label>
-  <div class="line"><input id="code" type="password" autocomplete="current-password" required><button>Let me in</button></div>
-  <p id="doorError" role="alert"></p>
-</form>
-
-<main id="room" hidden>
-  <section id="chat" aria-label="Talk to Auntie">
-    <header><h1>Auntie Tinsel</h1><p id="day"></p></header>
-    <button id="voicemail" hidden>Auntie left you a voicemail. Play it</button>
-    <div id="auntie" data-mood="cheerful">
-      <svg viewBox="0 0 260 250" role="img" aria-label="Auntie Tinsel, knitting">
-        <path d="M40 250q0-72 90-72t90 72z" fill="#1f6b4a"/><path d="M95 184q35 34 70 0l-8 30q-27 18-54 0z" fill="#f6ead2"/>
-        <circle cx="130" cy="216" r="7" fill="#d9a441"/>
-        <path d="M66 118q-22-34 10-52 0-46 54-48 54 2 54 48 32 18 10 52z" fill="#e9e4ee"/>
+<div id="door" hidden>
+  <div class="welcome"><svg class="portrait" viewBox="0 0 320 300" role="img" aria-label="Auntie Tinsel in her armchair, knitting">
+        <path d="M38 296V120q0-92 92-92h60q92 0 92 92v176z" fill="#7c1a27"/><path d="M58 296V126q0-78 78-78h48q78 0 78 78v170z" fill="#962434"/>
+        <g fill="#5f111c"><circle cx="92" cy="96" r="4"/><circle cx="228" cy="96" r="4"/><circle cx="82" cy="146" r="4"/><circle cx="238" cy="146" r="4"/></g>
+        <path d="M74 296V130q0-66 66-66h40q66 0 66 66v166" fill="none" stroke="#d9a441" stroke-width="3" stroke-dasharray="7 7"/>
+        <g class="body" transform="translate(30 40)">
+        <path d="M22 260q-4-86 108-86t108 86z" fill="#1f6b4a"/><path d="M95 184q35 34 70 0l-8 30q-27 18-54 0z" fill="#f6ead2"/><circle cx="130" cy="216" r="7" fill="#d9a441"/>
+        <g class="head"><path d="M66 118q-22-34 10-52 0-46 54-48 54 2 54 48 32 18 10 52z" fill="#e9e4ee"/>
         <path d="M84 66q46-26 92 0M78 86q52-28 104 0M100 42q30-14 60 0" stroke="#c9bfd6" stroke-width="5" fill="none" stroke-linecap="round"/>
         <ellipse cx="130" cy="136" rx="57" ry="55" fill="#f3c9a8"/>
         <circle cx="92" cy="154" r="12" fill="#ee9a8d" opacity=".7"/><circle cx="168" cy="154" r="12" fill="#ee9a8d" opacity=".7"/>
@@ -35,40 +27,83 @@
         <path class="mouth smile" d="M112 166q18 16 36 0" stroke="#a5233a" stroke-width="6" fill="none" stroke-linecap="round"/>
         <path class="mouth frown" d="M114 173q16-12 32 0" stroke="#a5233a" stroke-width="6" fill="none" stroke-linecap="round"/>
         <ellipse class="mouth talk" cx="130" cy="170" rx="11" ry="8" fill="#7a1427"/>
-        <g fill="#d8344a"><circle cx="70" cy="164" r="10"/><circle cx="190" cy="164" r="10"/></g><g fill="#d9a441"><rect x="66" y="149" width="8" height="7" rx="2"/><rect x="186" y="149" width="8" height="7" rx="2"/></g>
-        <g class="needles"><path d="M60 246L150 206M200 246L110 206" stroke="#d9a441" stroke-width="6" stroke-linecap="round"/><path d="M104 214h52v36h-52z" fill="#c22f3f"/><path d="M104 222h52M104 232h52M104 242h52" stroke="#f6ead2" stroke-width="3" stroke-dasharray="4 4"/></g>
+        <g fill="#d8344a"><circle cx="70" cy="164" r="10"/><circle cx="190" cy="164" r="10"/></g><g fill="#d9a441"><rect x="66" y="149" width="8" height="7" rx="2"/><rect x="186" y="149" width="8" height="7" rx="2"/></g></g>
+        <g class="needles"><path d="M58 226L168 190M202 226L92 190" stroke="#d9a441" stroke-width="7" stroke-linecap="round"/><path d="M96 206h68v54h-68z" fill="#c22f3f"/><path d="M96 216h68M96 228h68M96 240h68M96 252h68" stroke="#f6ead2" stroke-width="4" stroke-dasharray="5 5"/><circle cx="66" cy="224" r="15" fill="#f3c9a8"/><circle cx="194" cy="224" r="15" fill="#f3c9a8"/></g>
+        </g>
+        <path d="M20 300v-72q0-26 25-26t25 26v72zM250 300v-72q0-26 25-26t25 26v72z" fill="#aa2c3d"/>
       </svg>
-      <p id="caption" aria-live="polite"></p>
+    <form id="knock">
+      <h1>Auntie Tinsel</h1>
+      <p>She remembers every promise you make, and knits what happens next into a sweater.</p>
+      <label for="code">Who is it? Tell me the passcode.</label>
+      <div class="line"><input id="code" type="password" autocomplete="current-password" required><button>Let me in</button></div>
+      <p id="doorError" role="alert"></p>
+    </form>
+  </div>
+  <img src="/sample.svg" alt="A Christmas sweater with lovely rows and hideous ones">
+</div>
+
+<main id="room" hidden>
+  <svg id="strand" aria-hidden="true"><path class="wool"/><path class="twist"/></svg>
+  <section id="chat" aria-label="Talk to Auntie">
+    <header><h1>Auntie Tinsel</h1><p id="day"></p></header>
+    <button id="voicemail" hidden></button>
+    <div id="auntie" data-mood="cheerful">
+      <svg class="portrait" viewBox="0 0 320 300" role="img" aria-label="Auntie Tinsel in her armchair, knitting">
+        <path d="M38 296V120q0-92 92-92h60q92 0 92 92v176z" fill="#7c1a27"/><path d="M58 296V126q0-78 78-78h48q78 0 78 78v170z" fill="#962434"/>
+        <g fill="#5f111c"><circle cx="92" cy="96" r="4"/><circle cx="228" cy="96" r="4"/><circle cx="82" cy="146" r="4"/><circle cx="238" cy="146" r="4"/></g>
+        <path d="M74 296V130q0-66 66-66h40q66 0 66 66v166" fill="none" stroke="#d9a441" stroke-width="3" stroke-dasharray="7 7"/>
+        <g class="body" transform="translate(30 40)">
+        <path d="M22 260q-4-86 108-86t108 86z" fill="#1f6b4a"/><path d="M95 184q35 34 70 0l-8 30q-27 18-54 0z" fill="#f6ead2"/><circle cx="130" cy="216" r="7" fill="#d9a441"/>
+        <g class="head"><path d="M66 118q-22-34 10-52 0-46 54-48 54 2 54 48 32 18 10 52z" fill="#e9e4ee"/>
+        <path d="M84 66q46-26 92 0M78 86q52-28 104 0M100 42q30-14 60 0" stroke="#c9bfd6" stroke-width="5" fill="none" stroke-linecap="round"/>
+        <ellipse cx="130" cy="136" rx="57" ry="55" fill="#f3c9a8"/>
+        <circle cx="92" cy="154" r="12" fill="#ee9a8d" opacity=".7"/><circle cx="168" cy="154" r="12" fill="#ee9a8d" opacity=".7"/>
+        <g class="tinsel"><path d="M76 76q54 34 108-2" stroke="#d9a441" stroke-width="7" stroke-dasharray="3 3" fill="none"/><circle cx="98" cy="90" r="7" fill="#d8344a"/><circle cx="130" cy="95" r="7" fill="#2fa37a"/><circle cx="162" cy="89" r="7" fill="#d8344a"/></g>
+        <g class="brows" stroke="#8c7f96" stroke-width="6" stroke-linecap="round"><path class="bl" d="M94 110h22"/><path class="br" d="M144 110h22"/></g>
+        <g class="eyes" fill="#2b1d1a"><circle cx="106" cy="133" r="5"/><circle cx="154" cy="133" r="5"/></g>
+        <g fill="none" stroke="#a11d63" stroke-width="5"><path d="M84 122q24-12 42 4 2 24-20 26-22-2-22-30zM176 122q-24-12-42 4-2 24 20 26 22-2 22-30z" fill="#ffffff44"/><path d="M126 128q4-4 8 0"/></g>
+        <path d="M126 146q-6 12 6 11" stroke="#cf9878" stroke-width="4" fill="none" stroke-linecap="round"/>
+        <path class="mouth smile" d="M112 166q18 16 36 0" stroke="#a5233a" stroke-width="6" fill="none" stroke-linecap="round"/>
+        <path class="mouth frown" d="M114 173q16-12 32 0" stroke="#a5233a" stroke-width="6" fill="none" stroke-linecap="round"/>
+        <ellipse class="mouth talk" cx="130" cy="170" rx="11" ry="8" fill="#7a1427"/>
+        <g fill="#d8344a"><circle cx="70" cy="164" r="10"/><circle cx="190" cy="164" r="10"/></g><g fill="#d9a441"><rect x="66" y="149" width="8" height="7" rx="2"/><rect x="186" y="149" width="8" height="7" rx="2"/></g></g>
+        <g class="needles"><path d="M58 226L168 190M202 226L92 190" stroke="#d9a441" stroke-width="7" stroke-linecap="round"/><path d="M96 206h68v54h-68z" fill="#c22f3f"/><path d="M96 216h68M96 228h68M96 240h68M96 252h68" stroke="#f6ead2" stroke-width="4" stroke-dasharray="5 5"/><circle cx="66" cy="224" r="15" fill="#f3c9a8"/><circle cx="194" cy="224" r="15" fill="#f3c9a8"/></g>
+        </g>
+        <path d="M20 300v-72q0-26 25-26t25 26v72zM250 300v-72q0-26 25-26t25 26v72z" fill="#aa2c3d"/>
+      </svg>
+      <div id="bubble"><p id="caption" aria-live="polite"></p></div>
     </div>
-    <div id="heardrow"><p id="heard"></p><button id="misheard" hidden>That's not what I said</button></div>
-    <div id="confirm" hidden><button id="yes">Yes, save it</button><button id="no" class="quiet">No, fix it</button></div>
-    <ul id="changes" aria-live="polite"></ul>
-    <div id="talkrow">
-      <button id="talk" aria-pressed="false"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="#c22f3f"/><path d="M8 40q42 34 84 0M5 56q45 38 90 0M16 24q34 26 68 0M24 86q-6-40 30-80M44 95q-2-44 32-78M64 93q0-34 24-56" stroke="#ff9aa4" stroke-width="4" fill="none" opacity=".75"/></svg><span id="talkLabel">Tap to talk</span></button>
+    <div id="notes">
+      <div id="heardrow"><p id="heard"></p><button id="misheard" class="quiet" hidden>That's not what I said</button></div>
+      <div id="confirm" hidden><button id="yes">Yes, save it</button><button id="no" class="quiet">No, fix it</button></div>
+      <ul id="changes" aria-live="polite"></ul>
+      <p id="error" role="alert"></p>
     </div>
-    <form id="type" class="line"><input id="text" aria-label="Type to Auntie" placeholder="Or type: I'll call my brother tomorrow" maxlength="1000" autocomplete="off"><button>Tell her</button></form>
-    <p id="error" role="alert"></p>
-    <div id="hints" hidden><p>Not sure where to start? Try one:</p><button type="button">I'll call my brother tomorrow</button><button type="button">I'll go for a run tomorrow</button></div>
+    <button id="talk" aria-pressed="false"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="#c22f3f"/><path d="M8 40q42 34 84 0M5 56q45 38 90 0M16 24q34 26 68 0M24 86q-6-40 30-80M44 95q-2-44 32-78M64 93q0-34 24-56" stroke="#ff9aa4" stroke-width="4" fill="none" opacity=".75"/></svg><span id="talkLabel">Tap to talk</span></button>
+    <form id="type" class="line"><input id="text" aria-label="Type to Auntie" placeholder="Or type it here" maxlength="1000" autocomplete="off"><button>Tell her</button></form>
+    <div id="hints" hidden><p>Promise her something. For example:</p><button type="button">I'll call my brother tomorrow</button><button type="button">I'll go for a run tomorrow</button></div>
   </section>
   <section id="wardrobe" aria-label="Your sweater">
-    <div class="tag"><strong id="score">0%</strong><span>ugly</span></div>
-    <div id="sweater"></div>
-    <p id="tally" aria-live="polite"></p>
-    <p id="taphint" hidden>Tap a row to see its story.</p>
+    <div id="hang"><div id="sweater"></div><p class="tag" hidden><strong id="score"></strong><span>ugly</span></p></div>
+    <div id="legend" hidden><h2>Every promise becomes a row</h2><ul></ul></div>
+    <p id="verdict"></p><p id="tally" aria-live="polite"></p>
+    <p id="taphint" hidden>Tap any row for its story.</p>
     <button id="oldrows" class="quiet" hidden></button>
     <div class="actions"><button id="toast">Hear my Christmas toast</button><button id="save" class="quiet">Share my sweater</button></div>
   </section>
   <section id="ledger" aria-label="Your promises">
-    <h2>What you've promised</h2>
+    <header><h2>What you've promised</h2><button id="skip" class="quiet" hidden>Skip to tomorrow (demo)</button></header>
     <ul id="promises"></ul>
-    <footer>
-      <button id="voices">Change her voice</button><button id="call">Ask her to check up on me</button><button id="skip" hidden>Skip to tomorrow (demo)</button>
-      <a href="/api/export" download>Export memory</a><button id="reset">Start over</button>
-    </footer>
+    <details id="drawer"><summary>Auntie's drawer</summary><div>
+      <button id="voices" class="quiet">Change her voice</button><button id="call" class="quiet">Ask her to check up on me</button>
+      <a href="/api/export" download class="button quiet">Export memory</a><button id="reset" class="quiet">Start over</button>
+    </div></details>
   </section>
 </main>
+<button id="dock" hidden aria-label="Talk to Auntie"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="#c22f3f"/><path d="M8 40q42 34 84 0M5 56q45 38 90 0M16 24q34 26 68 0M24 86q-6-40 30-80M44 95q-2-44 32-78M64 93q0-34 24-56" stroke="#ff9aa4" stroke-width="4" fill="none" opacity=".75"/></svg></button>
 <dialog id="story" aria-labelledby="storyTitle">
-  <h2 id="storyTitle"></h2><p id="storyStatus"></p><dl id="storyFacts"></dl>
+  <div id="storySwatch"></div><h2 id="storyTitle"></h2><p id="storyStatus"></p><dl id="storyFacts"></dl>
   <blockquote id="storySaid"></blockquote>
   <div class="actions"><button id="older" class="quiet">Row above</button><button id="newer" class="quiet">Row below</button><button id="storyClose">Close</button></div>
 </dialog>

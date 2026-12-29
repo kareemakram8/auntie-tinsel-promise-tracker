@@ -53,7 +53,7 @@ Round 1: no visible row for a new promise, double rows after postponing, double 
 | Suite | Result |
 | --- | --- |
 | Automated (`npm test`) | 33 of 33 passed |
-| Browser, Chromium, desktop and phone size | 43 of 43 passed |
+| Browser, Chromium, desktop and phone size | 59 of 59 passed |
 | Setup with stand-in tools and an old server still running | Passed, waited for the new version |
 | Interruption test with the fix removed | Failed, as it should |
 
@@ -112,6 +112,10 @@ Limits of this test: it uses synthetic voices and two sentences, and both senten
 ## Voice delay
 
 Reported on the live app: her words appeared, then she spoke after a pause. Replies are now recorded in pieces, starting as soon as she knows what to say, and her words appear with her voice. In a browser test with a simulated slow voice service, the gap fell from 2.6 seconds to none, and her voice started after 0.5 seconds instead of 2.6. Real timings depend on Deepgram and are not yet measured.
+
+## Design
+
+The interface was reviewed and reworked on the `design-polish` branch. See `docs/UX-REPORT.md` for the audit, changes, screenshots and tests.
 
 ## Still open
 

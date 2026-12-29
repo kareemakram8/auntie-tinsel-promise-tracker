@@ -13,8 +13,11 @@ import { sweater, ugliness, tally } from './lib/sweater.js';
 // server behind it are always the same version. BUILD names that version.
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
-const FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'] };
+const FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'],
+  '/bagel.woff2': ['bagel.woff2', 'font/woff2'], '/atkinson-400.woff2': ['atkinson-400.woff2', 'font/woff2'], '/atkinson-700.woff2': ['atkinson-700.woff2', 'font/woff2'] };
 const PAGE = Object.fromEntries(Object.entries(FILES).map(([url, [f, type]]) => [url, [fs.readFileSync(path.join(PUBLIC, f)), type]]));
+// A made-up sweater for the front door and the first-visit samples. Nobody's promises.
+PAGE['/sample.svg'] = [sweater([['kept', 'call my brother', 5], ['broken', 'go for a run', 24], ['kept', 'bake a cake', 9], ['excuse', 'read a book', 3], ['broken', 'go to the gym', 8], ['kept', 'wrap the gifts', 2]].map(([kind, text, seed], i) => ({ id: `s${i}`, kind, text, seed, note: '', day: '2026-12-25', slips: kind === 'excuse' ? 2 : 0 }))), 'image/svg+xml'];
 export const BUILD = crypto.createHash('sha256').update(['server.js', ...['lib', 'public'].flatMap(d => fs.readdirSync(path.join(ROOT, d)).sort().map(f => path.join(d, f)))].map(f => fs.readFileSync(path.join(ROOT, f))).join('\0')).digest('hex').slice(0, 10);
 class Oops extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 
@@ -137,7 +140,7 @@ export function createServer(cfg) {
     const url = new URL(req.url, 'http://x');
     res.setHeader('x-content-type-options', 'nosniff');
     res.setHeader('referrer-policy', 'no-referrer');
-    res.setHeader('content-security-policy', "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; media-src 'self' blob: data:; frame-ancestors 'none'");
+    res.setHeader('content-security-policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data:; media-src 'self' blob: data:; frame-ancestors 'none'");
     try {
       if (req.method === 'GET' && PAGE[url.pathname]) { const [data, t] = PAGE[url.pathname]; res.setHeader('cache-control', 'no-cache'); return send(res, 200, t, data); }
       if (req.method === 'GET' && url.pathname === '/healthz') return send(res, 200, 'text/plain', `ok ${BUILD}`);
