@@ -44,7 +44,7 @@ test('full voice turn through fake connectors, with no credentials sent', async 
     const b = []; for await (const c of q) b.push(c); const raw = Buffer.concat(b);
     seen.push({ url: q.url, auth: q.headers.authorization, raw: raw.toString() });
     const j = o => { r.setHeader('content-type', 'application/json'); r.end(JSON.stringify(o)); };
-    if (q.url.startsWith('/dg/v1/listen')) return j({ results: { channels: [{ alternatives: [{ transcript: "I'll call my brother today", confidence: seen.length <= 2 ? 0.5 : 0.99, words: [{ confidence: 0.95 }] }] }] } });
+    if (q.url.startsWith('/dg/v1/listen')) return j({ results: { channels: [{ alternatives: [{ transcript: seen.length <= 2 && q.url.includes('nova-2') ? "I'll tall my mother" : "I'll call my brother today", confidence: seen.length <= 2 ? 0.5 : 0.99, words: [{ confidence: 0.95 }] }] }] } });
     if (q.url.startsWith('/dg/v1/speak')) { r.setHeader('content-type', 'audio/mpeg'); return r.end('mp3!'); }
     if (q.url === '/or/v1/chat/completions') return j({ choices: [{ message: { content: '{"reply":"Lovely.","mood":"cheerful","actions":[{"type":"add_promise","text":"call my brother"}]}' } }] });
     r.statusCode = 404; r.end('no');
