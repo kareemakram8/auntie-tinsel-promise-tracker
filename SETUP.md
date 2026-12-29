@@ -49,7 +49,7 @@ fly sprites config update -s auntie-tinsel --url-auth public --public-service au
 fly sprites info -s auntie-tinsel
 ```
 
-If those options differ in your flyctl version, run `fly sprites config update --help`, or make the `auntie` service public in the dashboard. The page still asks for your passcode. The microphone needs the https address.
+If those options differ in your flyctl version, run `fly sprites config update --help`, or make the `auntie` service public in the dashboard. Your own sweater still asks for your passcode; visitors get their own. The microphone needs the https address.
 
 ## 5. Schedule the nagging (on your computer)
 
@@ -82,4 +82,4 @@ Inside the Sprite: `node agent-check.js`. It runs 24 conversations with the real
 
 ## Settings
 
-Edit `~/.auntie-tinsel/config.json` in the Sprite, then restart: `model`, `voice`, `timezone`, `dailyLimit` (turns per day, default 200), `demo`.
+Edit `~/.auntie-tinsel/config.json` in the Sprite, then restart: `model`, `voice`, `timezone`, `dailyLimit` (your turns per day, default 200), `guests` (`"0"` closes the door to visitors), `guestDaily` (turns per visitor per day, default 40), `guestTotal` (turns for all visitors per day, default 400), `demo`.

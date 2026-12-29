@@ -467,3 +467,37 @@ test('repeats get worse each time but keep the promise’s own picture', () => {
   assert.equal(new Set(out).size, 4); const eyes = s => s.split('fill="#fff" stroke="#222"').length; assert.ok(eyes(out[1]) < eyes(out[2]) && eyes(out[2]) < eyes(out[3]));
   for (const again of [1, 3]) assert.notEqual(sweater([{ ...base, again }]), sweater([{ ...base, again, text: 'read a book' }]));
 });
+
+// ---- Guests: no passcode, one private sweater each
+const visitor = u => { const h = { 'x-auntie': '1' }; return { h, enter: async () => { const r = await fetch(u + '/api/guest', { method: 'POST', headers: h, body: '{}' }); const c = r.headers.get('set-cookie'); if (c) h.cookie = c.split(';')[0]; return { status: r.status, cookie: c, ...await r.json() }; }, get: x => fetch(u + '/api/' + x, { headers: h }), post: async (x, b = {}) => { const r = await fetch(u + '/api/' + x, { method: 'POST', headers: h, body: JSON.stringify(b) }); return { status: r.status, ...await r.json() }; } }; };
+test('guests: each has a private sweater, and nobody can reach the owner\'s', () => live({ mock: true, guests: true, guestDaily: 9, guestTotal: 99 }, async ({ c, u, post }) => {
+  await post('say', { text: "I'll call my owner-secret tomorrow" }); const owner = fs.readFileSync(path.join(c.dataDir, 'memory.json'), 'utf8');
+  const a = visitor(u), b = visitor(u); assert.deepEqual(await (await a.get('state')).json(), { locked: true }); assert.equal((await a.get('export')).status, 401);
+  const e = await a.enter(); assert.match(e.cookie, /HttpOnly; SameSite=Strict/); await b.enter(); assert.notEqual(a.h.cookie, b.h.cookie);
+  let r = await a.post('say', { text: "I'll go for a run tomorrow" }); assert.equal(r.state.guest, true); assert.equal(r.state.promises.length, 1);
+  await b.post('say', { text: "I'll read a book tomorrow" });
+  for (const [v, mine] of [[a, 'run'], [b, 'book']]) { const t = await (await v.get('export')).text() + await (await v.get('sweater.svg')).text() + await (await v.get('state')).text(); assert.ok(t.includes(mine) && !t.includes('owner-secret') && !t.includes(mine === 'run' ? 'book tomorrow' : 'run tomorrow')); }
+  const said = JSON.parse(owner).messages.at(-1).id; assert.equal((await a.get('speech/' + said)).status, 404); assert.equal((await a.get('scrap/' + JSON.parse(owner).rows[0].id)).status, 404);
+  await a.post('reset'); await a.post('practice', { on: true }); await a.post('skip-day');
+  assert.equal(fs.readFileSync(path.join(c.dataDir, 'memory.json'), 'utf8'), owner); assert.equal((await (await b.get('state')).json()).promises.length, 1); assert.equal((await b.get('state').then(r => r.json())).practice, false);
+  const again = await b.enter(); assert.equal(again.cookie, null);                       // coming back keeps the same sweater
+}));
+test('guests: made-up tickets open nothing, and a restart keeps theirs', async () => {
+  const c = cfg({ mock: true, guests: true, guestDaily: 9, guestTotal: 99 }); let s = createServer(c), u = await up(s), v = visitor(u); await v.enter(); await v.post('say', { text: "I'll swim tomorrow" }); s.close();
+  s = createServer(c); u = await up(s); try {
+    assert.equal((await (await fetch(u + '/api/state', { headers: v.h })).json()).promises[0].text, 'swim');
+    for (const bad of ['0'.repeat(32), '../../memory', '..', fs.readdirSync(path.join(c.dataDir, 'guests')).find(f => f.length === 32)]) assert.deepEqual(await (await fetch(u + '/api/state', { headers: { cookie: 'auntie_guest=' + bad } })).json(), { locked: true });
+    assert.equal((await fetch(u + '/api/guest', { method: 'POST', body: '{}' })).status, 403);
+  } finally { s.close(); }
+});
+test('guests: spending is capped for one, for all, and never touches the owner', () => live({ mock: true, guests: true, guestDaily: 2, guestTotal: 3 }, async ({ u, post }) => {
+  const a = visitor(u), b = visitor(u), say = v => v.post('say', { text: 'hello Auntie, how are you' }).then(r => r.status); await a.enter(); await b.enter();
+  assert.deepEqual([await say(a), await say(a), await say(a), await say(b), await say(b)], [200, 200, 429, 200, 429]); assert.equal((await post('say', { text: 'hello Auntie, how are you' })).status, 200);
+}));
+test('guests: the house can be full, closed, or in another time zone', async () => {
+  await live({ mock: true, guests: true, guestDaily: 9, guestTotal: 99 }, async ({ u }) => {
+    const v = visitor(u); await v.enter(); for (const z of ['Pacific/Kiritimati', 'Pacific/Pago_Pago']) { v.h['x-tz'] = z; assert.equal((await (await v.get('state')).json()).today, dayIn(z, new Date())); } v.h['x-tz'] = 'Mars/Base'; assert.equal((await v.get('state')).status, 200);
+    const codes = []; for (let i = 0; i < 31; i++) codes.push((await visitor(u).enter()).status); assert.equal(codes.filter(x => x === 200).length, 29); assert.equal(codes.at(-1), 429);
+  });
+  await live({ mock: true, guests: false }, async ({ u }) => assert.equal((await visitor(u).enter()).status, 403));
+});
