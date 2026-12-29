@@ -85,12 +85,14 @@ Added in round 2: `lib/motifs.js`, `agent-check.js`, `docs/share-card.png`. Chan
 
 `voice-check.js` ran on the Sprite against real Deepgram with synthetic voices. The results reviewed include 7 problem cases: 5 mishearings the speech check did not notice and 2 it did. Most were fast or noisy. The worst pattern was a lost "didn't", such as "I can go for a run. It was too windy."
 
-Fixes made since, not yet confirmed on the Sprite:
+Fixes made since:
 
 - A second Deepgram model listens at the same time. The brain sees both versions and asks when their meanings differ.
 - An excuse with its "didn't" missing always triggers a question.
 - When audio is doubtful, code blocks any change until you confirm.
 - The test now checks what she would write down, not only the words.
+
+Second run on the Sprite, after those fixes: of 40, **19 right, 21 she asked first, 0 wrong**. Safe, but she asked too often. Since then, agreement between the two listeners, or a clear mention of a promise she already has, settles the doubt. That tuning is not yet confirmed on the Sprite.
 
 ## Still open
 

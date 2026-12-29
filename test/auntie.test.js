@@ -238,11 +238,14 @@ test('patterns come only from records', () => {
   const t = st.patterns().join('\n'); assert.match(t, /Last 2 results in a row: broken/); assert.match(t, /0 kept, 2 broken/); assert.match(t, /Excuse used 2 times: "Too windy"/); assert.match(t, /asked about "Run!" 2 times/);
 });
 test('small words do not trigger a question, important ones do', async () => {
-  const { listen } = await import('../lib/voice.js'); let words; _reset();
-  const gate = http.createServer(async (q, r) => { for await (const _ of q); r.setHeader('content-type', 'application/json'); r.end(JSON.stringify({ results: { channels: [{ alternatives: [{ transcript: 'x', confidence: 0.93, words }] }] } })); });
+  const { listen } = await import('../lib/voice.js'); let words, second = 'tall my mother'; _reset();
+  const gate = http.createServer(async (q, r) => { for await (const _ of q); r.setHeader('content-type', 'application/json'); r.end(JSON.stringify({ results: { channels: [{ alternatives: [{ transcript: q.url.includes('nova-2') ? second : 'call my brother', confidence: 0.93, words }] }] } })); });
   const c = cfg({ deepgramBase: await up(gate) }), W = (word, confidence) => ({ word, confidence });
   try { words = [W("i'll", 0.3), W('call', 0.95)]; assert.equal((await listen(c, Buffer.alloc(9), 'audio/wav')).unsure, false);
-    words = [W('call', 0.4), W('brother', 0.9)]; assert.deepEqual((await listen(c, Buffer.alloc(9), 'audio/wav')).doubts, ['call']); } finally { gate.close(); _reset(); }
+    words = [W('call', 0.4), W('brother', 0.9)]; assert.deepEqual((await listen(c, Buffer.alloc(9), 'audio/wav')).doubts, ['call']);
+    second = "Call my brother."; let h = await listen(c, Buffer.alloc(9), 'audio/wav'); assert.equal(h.unsure, false); assert.equal(h.also, ''); // two listeners agree
+    words = [W('call', 0.9)]; second = 'tall my mother'; h = await listen(c, Buffer.alloc(9), 'audio/wav', ['call my brother']); assert.equal(h.also, ''); // a promise she knows
+    second = "I didn't call my mother"; h = await listen(c, Buffer.alloc(9), 'audio/wav', ['call my brother']); assert.equal(h.also, second); } finally { gate.close(); _reset(); }
 });
 test('agent check script runs every scenario', async () => {
   const { run } = await import('../agent-check.js'), b = await brain([say('Hello dear')]); const lines = [];

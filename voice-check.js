@@ -9,7 +9,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadConfig } from './lib/config.js';
 import { call } from './lib/gateway.js';
-import { listen } from './lib/voice.js';
+import { listen, key } from './lib/voice.js';
 import { hear } from './lib/auntie.js';
 import { Store } from './lib/store.js';
 
@@ -41,7 +41,7 @@ export function wav(pcm) {
 }
 
 export async function run(cfg, log = console.log) {
-  const n = { right: 0, asked: 0, nothing: 0, WRONG: 0 }, root = fs.mkdtempSync(path.join(os.tmpdir(), 'auntie-ears-')), jobs = [];
+  const n = { right: 0, asked: 0, nothing: 0, WRONG: 0 }, root = fs.mkdtempSync(path.join(os.tmpdir(), 'auntie-ears-')), jobs = [], by = {}; let needless = 0;
   for (const [accent, voice] of VOICES) for (const [line, good] of LINES) for (const c of CASES) jobs.push({ accent, voice, line, good, c });
   const spoken = new Map();
   const say = (voice, line) => { const k = voice + line; if (!spoken.has(k)) spoken.set(k, (async () => {
@@ -54,13 +54,19 @@ export async function run(cfg, log = console.log) {
     const heard = await listen(cfg, wav(distort(await say(voice, line), speed, noise)), 'audio/wav', ['go for a run']);
     const out = heard.text ? await hear(cfg, st, heard.text, heard) : { unclear: true, message: { text: '(heard nothing)' } }, now = st.read();
     const result = out.unclear ? 'asked' : good(now) ? 'right' : JSON.stringify(now.promises) === was ? 'nothing' : 'WRONG';
-    n[result]++;
-    log(`${result.padEnd(7)} ${accent}, ${name}: heard "${heard.text}"${heard.also ? ` / "${heard.also}"` : ''}${result === 'right' ? '' : `\n          wanted "${line}"\n          she said: ${out.message.text}`}`);
+    n[result]++; (by[name] ??= { right: 0, asked: 0, nothing: 0, WRONG: 0 })[result]++;
+    const fine = key(heard.text).join(' ') === key(line).join(' ');
+    if (result === 'asked' && fine) needless++;
+    const why = result === 'asked' ? ` [${heard.unsure ? 'audio' : 'brain'}${fine ? ', needless' : ''}]` : '';
+    log(`${result.padEnd(7)} ${accent}, ${name}${why}: heard "${heard.text}"${heard.also ? ` / "${heard.also}"` : ''}${result === 'right' ? '' : `\n          wanted "${line}"\n          she said: ${out.message.text}`}`);
   };
   const list = [...jobs.entries()];
   await Promise.all(Array.from({ length: 4 }, async () => { while (list.length) { const [i, j] = list.shift(); try { await one(j, i); } catch (e) { log(`error   ${j.accent}, ${j.c[0]}: ${e.message}`); } } }));
   fs.rmSync(root, { recursive: true, force: true });
-  log(`\nOf ${jobs.length}: ${n.right} right, ${n.asked} she asked first, ${n.nothing} nothing written down, ${n.WRONG} written down WRONG.`);
+  log('');
+  for (const [c] of CASES) if (by[c]) log(`${c.padEnd(12)} ${by[c].right} right, ${by[c].asked} asked, ${by[c].nothing} nothing, ${by[c].WRONG} WRONG`);
+  log(`She asked ${needless} times when she had heard every important word correctly.`);
+  log(`Of ${jobs.length}: ${n.right} right, ${n.asked} she asked first, ${n.nothing} nothing written down, ${n.WRONG} written down WRONG.`);
   return n;
 }
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) run(loadConfig()).catch(e => { console.error(e.message); process.exit(1); });
