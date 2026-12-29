@@ -32,7 +32,7 @@ your voice -> web page -> Sprite (Node server, no dependencies)
 - **Notices patterns.** Streaks, repeated excuses and repeat offences are worked out from her records, not guessed.
 - **Tells the story of every row.** Tap one to see the promise, dates, excuses and what she said.
 - **Gives a Christmas toast.** She sums up your last seven days. The numbers are counted by code, not by the model.
-- **Private by default.** The page needs a passcode, and a daily limit caps spending.
+- **A private sweater for every visitor.** No account and no passcode: the browser keeps a random ticket that opens one memory folder. The owner's own sweater stays behind a passcode, and daily limits cap what each visitor, and all visitors together, can spend.
 
 ## Try it without any accounts
 
@@ -49,11 +49,9 @@ Mock mode uses canned replies and captions, with no voice.
 
 See [SETUP.md](SETUP.md).
 
-## Try it without a passcode
+## Try it
 
-The front door has a "Watch a made-up week" button. The words are fixed, but every row and score runs through the same memory and knitting code as real promises.
-
-"Practise on a spare sweater" gives you a separate memory and a calendar you can skip ahead, so days of promises fit in a one-minute video without touching your real ones.
+Open the page and press **Meet Auntie**. You get your own empty sweater straight away. **Watch her in action** plays a made-up week with fixed words, which is the quickest way to see everything she knits.
 
 ## Built with AI help
 

@@ -4,11 +4,12 @@ const MIC = { audio: { channelCount: 1, echoCancellation: true, noiseSuppression
 let recorder, busy = false, unread = [], now = null;
 const calm = matchMedia('(prefers-reduced-motion: reduce)'), narrow = matchMedia('(max-width: 900px)');
 
+const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || '';   // so her "tomorrow" is your tomorrow
 async function api(path, opts = {}) {
-  const res = await fetch('/api/' + path, { ...opts, headers: { 'x-auntie': '1', ...opts.headers } })
+  const res = await fetch('/api/' + path, { ...opts, headers: { 'x-auntie': '1', 'x-tz': ZONE, ...opts.headers } })
     .catch(() => { throw new Error("I can't reach Auntie. Check your connection, then try again."); });
   const data = await res.json().catch(() => ({}));
-  if (res.status === 401 && path !== 'login') showDoor(true);
+  if (res.status === 401 && path !== 'login') { const mine = now && !now.guest; showDoor(mine); if (!mine) $('meetError').textContent = 'I have lost your place, dear. Press Meet Auntie to begin again.'; }
   if (!res.ok) throw new Error(data.error || 'Something went wrong. Try again.');
   return data;
 }
@@ -31,7 +32,7 @@ async function render(s) {
   // The server was updated while this page was open: load the matching page.
   if (now && now.build !== s.build && !telling) return location.reload();
   now = s;
-  $('door').hidden = true; $('room').hidden = false; if (!telling) remember(true);
+  $('door').hidden = true; $('room').hidden = false; if (!telling) remember(true); $('ticket').hidden = !s.guest; $('meetError').textContent = '';
   $('day').textContent = nice(s.today);
   ribbon(s);
   pickSweater(s);
@@ -444,8 +445,14 @@ async function answer(kind) {
   try { $('tryKnit').innerHTML = await sample(kind, 560); } catch {}
 }
 $('door').addEventListener('click', e => { const b = e.target.closest('[data-say]'); if (b) answer(b.dataset.say); });
-// Meet Auntie: straight in if this browser already knows the passcode, otherwise she asks.
-document.querySelectorAll('[data-meet]').forEach(b => { b.onclick = async () => { try { await start(true); } catch (e) { showDoor(true); $('doorError').textContent = e.message; } }; });
+// Meet Auntie: no passcode. A new visitor is given a sweater of their own, and
+// a returning one finds theirs waiting.
+let entering = false;
+document.querySelectorAll('[data-meet]').forEach(b => { b.onclick = async () => {
+  if (entering) return; entering = true; $('meetError').textContent = '';
+  try { if ((await api('state')).locked) await post('guest'); await start(); scrollTo(0, 0); } catch (e) { $('meetError').textContent = e.message; } finally { entering = false; }
+}; });
+$('ownerDoor').onclick = () => showDoor(true);
 document.querySelectorAll('[data-watch]').forEach(b => { b.onclick = () => { $('knockbox').close(); tellStory(Number(b.dataset.watch)); }; });
 $('knockClose').onclick = () => $('knockbox').close(); $('welcome').onclick = () => { hush(); showDoor(); remember(true); scrollTo(0, 0); };
 $('knock').onsubmit = async e => {

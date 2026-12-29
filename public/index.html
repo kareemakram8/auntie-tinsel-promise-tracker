@@ -52,6 +52,8 @@
       <h3>What to try</h3>
       <p>Pick a moment to jump straight to it:</p>
       <ol class="moments"><li><button type="button" class="quiet" data-watch="1">Make a promise</button></li><li><button type="button" class="quiet" data-watch="3">Complete one</button></li><li><button type="button" class="quiet" data-watch="4">Break another</button></li><li><button type="button" class="quiet" data-watch="6">See the sweater change</button></li></ol>
+      <p class="next">Then do it yourself. You get your own private sweater, with no account and no passcode.</p>
+      <button type="button" data-meet>Meet Auntie</button>
     </div>
   </section>
 
@@ -64,17 +66,20 @@
       <li><h3>OpenRouter AI</h3><p>Her wits. The model suggests what to write down, and the app checks it before anything is saved.</p></li>
     </ul>
     <div class="cta"><button type="button" data-meet>Meet Auntie</button><button type="button" class="quiet" data-watch="0">Watch her in action</button></div>
+    <p class="small">Your promises are saved on Auntie's Sprite in a sweater of your own, and other visitors can't open it. Your words go to Deepgram and OpenRouter so she can hear and answer you, so keep real secrets to yourself.</p>
+    <button type="button" id="ownerDoor">Kareem's own door</button>
   </section>
   </main>
+  <p id="meetError" role="alert"></p>
 </div>
 <dialog id="knockbox" aria-labelledby="knockTitle">
   <form id="knock">
-    <h2 id="knockTitle">Who is it?</h2>
-    <label for="code">Tell me the passcode, dear.</label>
+    <h2 id="knockTitle">Is that you, Kareem?</h2>
+    <label for="code">Tell me your passcode, dear.</label>
     <div class="line"><input id="code" type="password" autocomplete="current-password" required><button>Let me in</button></div>
     <p id="doorError" role="alert"></p>
-    <p>No passcode? You can still watch a made-up week.</p>
-    <div class="actions"><button type="button" class="quiet" data-watch="0">Watch her in action</button><button type="button" id="knockClose" class="quiet">Not now</button></div>
+    <p>Only the owner needs this. Everyone else can press Meet Auntie.</p>
+    <div class="actions"><button type="button" id="knockClose" class="quiet">Not now</button></div>
   </form>
 </dialog>
 
@@ -150,6 +155,7 @@
         <li><button id="replayStory" class="quiet">Watch a made-up week</button><span>A one-minute story that shows how it all works.</span></li>
       </ul>
       <h3>Your data</h3>
+      <p id="ticket" hidden>Your sweater belongs to this browser. Clear its cookies, or use another device, and she will not know you. Export memory keeps a copy.</p>
       <ul>
         <li><a href="/api/export" download class="button quiet">Export memory</a><span>Download everything she remembers.</span></li>
         <li><button id="reset" class="quiet">Start over</button><span>Erase every promise and begin a new sweater.</span></li>

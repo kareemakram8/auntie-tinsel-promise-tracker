@@ -25,12 +25,6 @@ class Oops extends Error { constructor(status, msg) { super(msg); this.status = 
 
 export function createServer(cfg) {
   if (!cfg.passcode) throw new Error('No passcode set. Run setup.sh, or set PASSCODE.');
-  // `real` is your sweater. Practice has a memory of its own, so rehearsing,
-  // skipping days and starting over can never touch it.
-  const real = new Store(cfg.dataDir, cfg.timezone), practiceDir = path.join(cfg.dataDir, 'practice'), flag = path.join(cfg.dataDir, 'practice-on');
-  fs.mkdirSync(practiceDir, { recursive: true, mode: 0o700 });
-  const practice = new Store(practiceDir, cfg.timezone);
-  let store = fs.existsSync(flag) ? practice : real;
   const mac = v => crypto.createHmac('sha256', cfg.secret).update(v).digest('hex');
   const same = (a, b) => crypto.timingSafeEqual(Buffer.from(mac(a)), Buffer.from(mac(b)));
   const session = mac('session:' + cfg.passcode);
@@ -39,173 +33,210 @@ export function createServer(cfg) {
   const known = mac('known-device');               // a browser that has logged in before is never locked out by strangers
   const cookie = (req, name) => (req.headers.cookie || '').split(/;\s*/).find(c => c.startsWith(name + '='))?.slice(name.length + 1) || '';
   const audio = new Map();                         // voice and words -> mp3
-  let queue = Promise.resolve();                   // one conversation turn at a time
-  let before = null;                               // { was, last }: memory before the last turn, for undo
-  const inTurn = fn => (queue = queue.then(fn, fn));
-
   const voiceOf = s => VOICES.some(v => v.id === s.voice) ? s.voice : cfg.voice;
-  let held = null;                                 // words waiting for your yes: { text, at }
-
   const view = st => { const s = st.read(); return { build: BUILD, today: st.today(s), promises: s.promises, facts: s.facts, messages: s.messages.slice(-40), rows: s.rows.toSorted((a, b) => a.sweater - b.sweater || a.slot - b.slot), ugliness: ugliness(s.rows), counts: tally(s.rows), sweaters: wardrobe(s.rows).map(({ n, counts, ugliness }) => ({ n, counts, ugliness })) }; };
-  const state = () => { const r = real.read(); return { ...view(store), voice: voiceOf(r), voices: VOICES, thinking: QUICK.thinking, mock: cfg.mock, practice: store === practice, skipped: practice.read().dayOffset, ahead: store === real ? r.dayOffset : 0 }; };
-  const tale = story(view, sweater), taleJson = JSON.stringify(tale);
-  const spend = () => { if (!real.spend(cfg.dailyLimit)) throw new Oops(429, "Auntie has talked herself hoarse for today. She'll be back tomorrow."); };
-
-  // Asks out loud, and remembers what a "yes" would mean.
-  const check = (text, message, doubts = [], heard) => {
-    // Demo mode only, on your own Sprite: why she asked, to help tune her ears.
-    if (cfg.demo && heard) console.log(`${new Date().toISOString()} asked because of ${heard.unsure ? 'unclear audio' : 'an odd sentence'}. First ear: "${heard.text}". Second ear: "${heard.also || 'same'}". Unsure of: ${doubts.join(', ') || 'nothing'}. Guess: "${text}"`);
-    warm(message);
-    before = null; held = { text, at: Date.now() };
-    return { unsure: true, heard: text, doubts, message, state: state() };
-  };
-  // A plain yes or no to "Did you say...?"
-  const answered = text => {
-    if (!held || Date.now() - held.at > 3e5) return null;
-    const answer = text.toLowerCase().replace(/[^a-z' ]/g, '').trim();
-    if (/^(yes|yeah|yep|yup|correct|exactly|right|that's right|that's it)( (yes|please|auntie|dear|that's right|i did|exactly))*$/.test(answer)) return certain(held.text) || converse(held.text);
-    if (!/^(no|nope|nah)( (no|auntie|that's not right|i didn't))*$/.test(answer)) return null;
-    held = null;
-    return { message: store.say('auntie', 'Never mind me, then. Say it again, nice and slowly.', { mood: 'gentle' }), state: state() };
-  };
-  // Certain outcomes: from a button, or from a sentence that leaves no doubt.
-  // Nothing here waits for the model, so the sweater can move at once.
-  let owed = null;                                 // the change she still has to remark on
-  const settle = (text, action) => {
-    const was = store.read(), changes = store.apply([action]).filter(c => ['kept', 'broken', 'postponed'].includes(c.type));
-    if (!changes.length) return null;
-    held = null; const said = store.say('you', text), kind = changes[0].type, n = crypto.randomInt(QUICK[kind].length);
-    before = { was, last: said.id }; owed = { ...changes[0], turn: said.id, gasp: QUICK[kind][n] };
-    return { changes, heard: text, react: said.id, quick: { id: `quick-${kind}-${n}`, text: QUICK[kind][n], mood: { kept: 'proud', broken: 'scandalized', postponed: 'suspicious' }[kind] }, state: state() };
-  };
-  const certain = (text, act) => {
-    if (tender(text)) return null;
-    if (act && typeof act === 'object') {
-      const excuse = clean(act.excuse, 200);
-      const done = settle(text, act.outcome === 'later' ? { type: 'reschedule', id: act.id, due: act.due, excuse } : { type: 'resolve', id: act.id, outcome: act.outcome, excuse });
-      if (done) return done;
-    }
-    const fact = plainly(text, store.read().promises);
-    return fact && settle(text, { type: 'resolve', ...fact });
-  };
-  const converse = async (text, heard) => {
-    held = null;
-    const was = store.read(), out = await hear(cfg, store, text, heard);
-    if (out.unclear) return check(out.guess || text, out.message, heard?.doubts, heard);
-    before = { was, last: out.message.id }; warm(out.message);
-    return { ...out, heard: text, state: state() };
-  };
-
-  // The sweater asked for, or the one she is working on.
-  const oneSweater = n => { const all = wardrobe(store.read().rows); return ((n !== null && all.find(w => w.n === Number(n))) || all.at(-1))?.rows || []; };
-
-  const routes = {
-    'GET /api/state': async () => { rehearse(); return state(); },
-    'GET /api/sweater.svg': async (req, res) => send(res, 200, 'image/svg+xml', sweater(oneSweater(new URL(req.url, 'http://x').searchParams.get('n')))),
-    'GET /api/export': async (req, res) => { res.setHeader('content-disposition', 'attachment; filename="auntie-tinsel-memory.json"'); send(res, 200, 'application/json', JSON.stringify(store.read(), null, 2)); },
-    'POST /api/say': async req => {
-      const sent = JSON.parse(await body(req, 1e4)), text = clean(sent.text, 1000);
-      if (!text) throw new Oops(400, 'Say something, dear.');
-      return inTurn(async () => { spend(); return certain(text, sent.act) || answered(text) || converse(text); });
-    },
-    // Her remark on something already settled. It runs beside other turns, so it never holds up the next one.
-    'POST /api/react': async req => {
-      const { id } = JSON.parse(await body(req, 1e3)), job = owed, st = store;
-      if (!job || job.turn !== id) return { message: null };
-      owed = null;
-      const stands = () => st === store && st.read().messages.some(m => m.id === id);
-      const message = await remark(cfg, st, job, stands, job.gasp);
-      if (!message) return { message: null };
-      if (before?.last === id) before.last = message.id;
-      warm(message);
-      return { message, state: state() };
-    },
-    'POST /api/voice': async req => {
-      const type = req.headers['content-type'] || '';
-      if (!/^audio\//.test(type)) throw new Oops(415, 'That is not a voice note.');
-      const clip = await body(req, 10e6);
-      if (clip.length < 200) throw new Oops(400, 'That recording was empty. Try again.');
-      return inTurn(async () => {
-        spend();
-        const heard = await listen(cfg, clip, type, store.read().promises.filter(p => p.status === 'open').map(p => p.text));
-        const text = clean(heard.text, 1000);
-        if (!text) throw new Oops(422, "I couldn't make that out. Speak up, dear.");
-        const reply = answered(text);
-        if (reply) return reply;
-        return (!heard.unsure && certain(text)) || converse(text, heard);
-      });
-    },
-    // Takes back the last turn, for when she misheard. Spending is not refunded.
-    'POST /api/undo': async () => inTurn(async () => {
-      const b = before; before = null;
-      if (!b) throw new Oops(409, 'There is nothing to take back.');
-      // Something newer has happened, such as a scheduled voicemail. Do not wipe it.
-      const ok = store.update(s => { if (s.messages.at(-1)?.id !== b.last) return false; Object.assign(s, b.was, { usage: s.usage }); return true; });
-      if (!ok) throw new Oops(409, 'Too late to take that back, dear. Just tell me what I got wrong.');
-      return { state: state() };
-    }),
-    'POST /api/nag': async () => inTurn(async () => { before = null; if (store.dueForNag().length) spend(); return { message: await nag(cfg, store), state: state() }; }),
-    'POST /api/toast': async () => inTurn(async () => {
-      const w = store.week();
-      if (!w.kept.length && !w.broken.length && !w.postponed.length) throw new Oops(409, 'Nothing to toast yet, dear. Keep, break or postpone a promise first.');
-      spend(); before = null;
-      return { ...(await toast(cfg, store, wardrobe(store.read().rows).findLast(w => w.counts.pending < w.rows.length)?.ugliness ?? 0)), state: state() };
-    }),
-    'POST /api/read': async req => { const { id } = JSON.parse(await body(req, 1e3) || '{}'); store.update(s => s.messages.forEach(m => { if (m.id === id) delete m.unread; })); return state(); },
-    'POST /api/set-voice': async req => {
-      const { voice } = JSON.parse(await body(req, 1e3));
-      if (!VOICES.some(v => v.id === voice)) throw new Oops(400, 'I do not have that voice, dear.');
-      real.update(s => { s.voice = voice; }); rehearse(); return state();
-    },
-    'POST /api/reset': async () => inTurn(async () => { const { usage, voice } = store.read(); store.reset(); store.update(s => { s.usage = usage; if (voice) s.voice = voice; }); audio.clear(); before = held = null; return state(); }),
-    'POST /api/skip-day': async () => inTurn(async () => {
-      if (store !== practice) throw new Oops(409, 'Only the practice calendar can be skipped, dear.');
-      before = held = null; store.update(s => { s.dayOffset++; }); return state();
-    }),
-    // Undoes days skipped on the real calendar by an earlier version.
-    'POST /api/today': async () => inTurn(async () => { before = held = null; real.update(s => { s.dayOffset = 0; }); return state(); }),
-    'POST /api/practice': async req => {
-      const { on } = JSON.parse(await body(req, 1e3));
-      return inTurn(async () => {
-        before = held = null;
-        if (on) { practice.reset(); fs.writeFileSync(flag, '', { mode: 0o600 }); store = practice; } else { fs.rmSync(flag, { force: true }); store = real; }
-        return state();
-      });
-    },
-    // Hearing test: listens and compares. It never talks to the model or your memory.
-    'GET /api/hearing': async () => ({ lines: HEARING }),
-    'POST /api/hearing': async req => {
-      const want = HEARING[Number(req.headers['x-line'])], type = req.headers['content-type'] || '';
-      if (!want || !/^audio\//.test(type)) throw new Oops(400, 'That did not come through.');
-      const clip = await body(req, 10e6); spend();
-      const h = await listen(cfg, clip, type, []), same = t => key(t).join(' ') === key(want).join(' ');
-      return { want, heard: h.text, also: h.also, unsure: h.unsure, right: same(h.text) };
-    },
-  };
-
   // Keeps the recording, or the one in progress, so asking twice costs once.
   const record = (text, voice, file) => {
     const key = `${voice}:${text}`;
     if (!audio.has(key)) {
       // Story lines never change, so each is recorded once and kept on disk.
       const job = file && fs.existsSync(file) ? Promise.resolve(fs.readFileSync(file)) : speak(cfg, text, voice).then(mp3 => { if (file && mp3) fs.writeFileSync(file, mp3); return mp3; }); audio.set(key, job); job.catch(() => audio.delete(key));
-      if (audio.size > 80) audio.delete(audio.keys().next().value);
+      if (audio.size > 300) audio.delete(audio.keys().next().value);
     }
     return audio.get(key);
   };
-  // Start recording the moment she knows what to say.
-  const warm = message => { const v = voiceOf(real.read()); pieces(message.text).slice(0, 2).forEach(p => record(p, v).catch(() => {})); return message; };
-  // Words that never change are kept on disk, one file per voice.
-  const fixed = (name, text) => { const dir = path.join(cfg.dataDir, 'fixed-voice'); fs.mkdirSync(dir, { recursive: true }); return path.join(dir, `${voiceOf(real.read())}-${name}-${crypto.createHash('sha256').update(text).digest('hex').slice(0, 8)}.mp3`); };
-  // Records her gasps ahead of time, one after another, whenever the voice is new.
-  let rehearsed = '';
-  const rehearse = async () => {
-    const v = voiceOf(real.read()); if (cfg.mock || rehearsed === v) return; rehearsed = v;
-    for (const [kind, list] of Object.entries(QUICK)) for (const [n, t] of list.entries()) { if (voiceOf(real.read()) !== v) return; const f = fixed(`quick-${kind}-${n}`, t); if (!fs.existsSync(f)) await record(t, v, f).catch(() => { rehearsed = ''; }); }
+  // Words that never change are kept on disk, one file per voice, shared by everyone.
+  const fixed = (name, text, voice) => { const dir = path.join(cfg.dataDir, 'fixed-voice'); fs.mkdirSync(dir, { recursive: true }); return path.join(dir, `${voice}-${name}-${crypto.createHash('sha256').update(text).digest('hex').slice(0, 8)}.mp3`); };
+  // Records her gasps ahead of time, one after another, once for each voice in use.
+  const rehearsed = new Set();
+  const rehearse = async v => {
+    if (cfg.mock || rehearsed.has(v)) return; rehearsed.add(v);
+    for (const [kind, list] of Object.entries(QUICK)) for (const [n, t] of list.entries()) { const f = fixed(`quick-${kind}-${n}`, t, v); if (!fs.existsSync(f)) await record(t, v, f).catch(() => { rehearsed.delete(v); }); }
   };
   const play = async (res, text, voice, file) => {
     const mp3 = await record(text, voice, file);
     return mp3 ? send(res, 200, 'audio/mpeg', mp3) : send(res, 204, 'text/plain', '');
+  };
+
+  // One home is one person's memory: the real sweater, a practice one, and the
+  // turn in progress. The owner has one. Every guest gets their own.
+  const till = new Store(path.join(cfg.dataDir, 'guests'), cfg.timezone);   // counts what all guests spend together
+  const openHome = (dataDir, guest = false, zone = cfg.timezone) => {
+    // Start recording the moment she knows what to say.
+    const warm = message => { const v = voiceOf(real.read()); pieces(message.text).slice(0, 2).forEach(p => record(p, v).catch(() => {})); return message; };
+    // `real` is your sweater. Practice has a memory of its own, so rehearsing,
+    // skipping days and starting over can never touch it.
+    const real = new Store(dataDir, zone), practiceDir = path.join(dataDir, 'practice'), flag = path.join(dataDir, 'practice-on');
+    fs.mkdirSync(practiceDir, { recursive: true, mode: 0o700 });
+    const practice = new Store(practiceDir, zone);
+    let store = fs.existsSync(flag) ? practice : real;
+    let queue = Promise.resolve();                   // one conversation turn at a time
+    let before = null;                               // { was, last }: memory before the last turn, for undo
+    const inTurn = fn => (queue = queue.then(fn, fn));
+
+    let held = null;                                 // words waiting for your yes: { text, at }
+
+    const state = () => { const r = real.read(); return { ...view(store), voice: voiceOf(r), voices: VOICES, thinking: QUICK.thinking, mock: cfg.mock, practice: store === practice, skipped: practice.read().dayOffset, ahead: store === real ? r.dayOffset : 0, guest }; };
+    const spend = () => { if (!real.spend(guest ? cfg.guestDaily : cfg.dailyLimit) || (guest && !till.spend(cfg.guestTotal))) throw new Oops(429, "Auntie has talked herself hoarse for today. She'll be back tomorrow."); };
+
+    // Asks out loud, and remembers what a "yes" would mean.
+    const check = (text, message, doubts = [], heard) => {
+      // Demo mode only, and only for the owner's own words: why she asked, to help tune her ears.
+      if (cfg.demo && heard && !guest) console.log(`${new Date().toISOString()} asked because of ${heard.unsure ? 'unclear audio' : 'an odd sentence'}. First ear: "${heard.text}". Second ear: "${heard.also || 'same'}". Unsure of: ${doubts.join(', ') || 'nothing'}. Guess: "${text}"`);
+      warm(message);
+      before = null; held = { text, at: Date.now() };
+      return { unsure: true, heard: text, doubts, message, state: state() };
+    };
+    // A plain yes or no to "Did you say...?"
+    const answered = text => {
+      if (!held || Date.now() - held.at > 3e5) return null;
+      const answer = text.toLowerCase().replace(/[^a-z' ]/g, '').trim();
+      if (/^(yes|yeah|yep|yup|correct|exactly|right|that's right|that's it)( (yes|please|auntie|dear|that's right|i did|exactly))*$/.test(answer)) return certain(held.text) || converse(held.text);
+      if (!/^(no|nope|nah)( (no|auntie|that's not right|i didn't))*$/.test(answer)) return null;
+      held = null;
+      return { message: store.say('auntie', 'Never mind me, then. Say it again, nice and slowly.', { mood: 'gentle' }), state: state() };
+    };
+    // Certain outcomes: from a button, or from a sentence that leaves no doubt.
+    // Nothing here waits for the model, so the sweater can move at once.
+    let owed = null;                                 // the change she still has to remark on
+    const settle = (text, action) => {
+      const was = store.read(), changes = store.apply([action]).filter(c => ['kept', 'broken', 'postponed'].includes(c.type));
+      if (!changes.length) return null;
+      held = null; const said = store.say('you', text), kind = changes[0].type, n = crypto.randomInt(QUICK[kind].length);
+      before = { was, last: said.id }; owed = { ...changes[0], turn: said.id, gasp: QUICK[kind][n] };
+      return { changes, heard: text, react: said.id, quick: { id: `quick-${kind}-${n}`, text: QUICK[kind][n], mood: { kept: 'proud', broken: 'scandalized', postponed: 'suspicious' }[kind] }, state: state() };
+    };
+    const certain = (text, act) => {
+      if (tender(text)) return null;
+      if (act && typeof act === 'object') {
+        const excuse = clean(act.excuse, 200);
+        const done = settle(text, act.outcome === 'later' ? { type: 'reschedule', id: act.id, due: act.due, excuse } : { type: 'resolve', id: act.id, outcome: act.outcome, excuse });
+        if (done) return done;
+      }
+      const fact = plainly(text, store.read().promises);
+      return fact && settle(text, { type: 'resolve', ...fact });
+    };
+    const converse = async (text, heard) => {
+      held = null;
+      const was = store.read(), out = await hear(cfg, store, text, heard);
+      if (out.unclear) return check(out.guess || text, out.message, heard?.doubts, heard);
+      before = { was, last: out.message.id }; warm(out.message);
+      return { ...out, heard: text, state: state() };
+    };
+
+    // The sweater asked for, or the one she is working on.
+    const oneSweater = n => { const all = wardrobe(store.read().rows); return ((n !== null && all.find(w => w.n === Number(n))) || all.at(-1))?.rows || []; };
+
+    const routes = {
+      'GET /api/state': async () => { rehearse(voiceOf(real.read())); return state(); },
+      'GET /api/sweater.svg': async (req, res) => send(res, 200, 'image/svg+xml', sweater(oneSweater(new URL(req.url, 'http://x').searchParams.get('n')))),
+      'GET /api/export': async (req, res) => { res.setHeader('content-disposition', 'attachment; filename="auntie-tinsel-memory.json"'); send(res, 200, 'application/json', JSON.stringify(store.read(), null, 2)); },
+      'POST /api/say': async req => {
+        const sent = JSON.parse(await body(req, 1e4)), text = clean(sent.text, 1000);
+        if (!text) throw new Oops(400, 'Say something, dear.');
+        return inTurn(async () => { spend(); return certain(text, sent.act) || answered(text) || converse(text); });
+      },
+      // Her remark on something already settled. It runs beside other turns, so it never holds up the next one.
+      'POST /api/react': async req => {
+        const { id } = JSON.parse(await body(req, 1e3)), job = owed, st = store;
+        if (!job || job.turn !== id) return { message: null };
+        owed = null;
+        const stands = () => st === store && st.read().messages.some(m => m.id === id);
+        const message = await remark(cfg, st, job, stands, job.gasp);
+        if (!message) return { message: null };
+        if (before?.last === id) before.last = message.id;
+        warm(message);
+        return { message, state: state() };
+      },
+      'POST /api/voice': async req => {
+        const type = req.headers['content-type'] || '';
+        if (!/^audio\//.test(type)) throw new Oops(415, 'That is not a voice note.');
+        const clip = await body(req, 10e6);
+        if (clip.length < 200) throw new Oops(400, 'That recording was empty. Try again.');
+        return inTurn(async () => {
+          spend();
+          const heard = await listen(cfg, clip, type, store.read().promises.filter(p => p.status === 'open').map(p => p.text));
+          const text = clean(heard.text, 1000);
+          if (!text) throw new Oops(422, "I couldn't make that out. Speak up, dear.");
+          const reply = answered(text);
+          if (reply) return reply;
+          return (!heard.unsure && certain(text)) || converse(text, heard);
+        });
+      },
+      // Takes back the last turn, for when she misheard. Spending is not refunded.
+      'POST /api/undo': async () => inTurn(async () => {
+        const b = before; before = null;
+        if (!b) throw new Oops(409, 'There is nothing to take back.');
+        // Something newer has happened, such as a scheduled voicemail. Do not wipe it.
+        const ok = store.update(s => { if (s.messages.at(-1)?.id !== b.last) return false; Object.assign(s, b.was, { usage: s.usage }); return true; });
+        if (!ok) throw new Oops(409, 'Too late to take that back, dear. Just tell me what I got wrong.');
+        return { state: state() };
+      }),
+      'POST /api/nag': async () => inTurn(async () => { before = null; if (store.dueForNag().length) spend(); return { message: await nag(cfg, store), state: state() }; }),
+      'POST /api/toast': async () => inTurn(async () => {
+        const w = store.week();
+        if (!w.kept.length && !w.broken.length && !w.postponed.length) throw new Oops(409, 'Nothing to toast yet, dear. Keep, break or postpone a promise first.');
+        spend(); before = null;
+        return { ...(await toast(cfg, store, wardrobe(store.read().rows).findLast(w => w.counts.pending < w.rows.length)?.ugliness ?? 0)), state: state() };
+      }),
+      'POST /api/read': async req => { const { id } = JSON.parse(await body(req, 1e3) || '{}'); store.update(s => s.messages.forEach(m => { if (m.id === id) delete m.unread; })); return state(); },
+      'POST /api/set-voice': async req => {
+        const { voice } = JSON.parse(await body(req, 1e3));
+        if (!VOICES.some(v => v.id === voice)) throw new Oops(400, 'I do not have that voice, dear.');
+        real.update(s => { s.voice = voice; }); rehearse(voiceOf(real.read())); return state();
+      },
+      'POST /api/reset': async () => inTurn(async () => { const { usage, voice } = store.read(); store.reset(); store.update(s => { s.usage = usage; if (voice) s.voice = voice; }); before = held = null; return state(); }),
+      'POST /api/skip-day': async () => inTurn(async () => {
+        if (store !== practice) throw new Oops(409, 'Only the practice calendar can be skipped, dear.');
+        before = held = null; store.update(s => { s.dayOffset++; }); return state();
+      }),
+      // Undoes days skipped on the real calendar by an earlier version.
+      'POST /api/today': async () => inTurn(async () => { before = held = null; real.update(s => { s.dayOffset = 0; }); return state(); }),
+      'POST /api/practice': async req => {
+        const { on } = JSON.parse(await body(req, 1e3));
+        return inTurn(async () => {
+          before = held = null;
+          if (on) { practice.reset(); fs.writeFileSync(flag, '', { mode: 0o600 }); store = practice; } else { fs.rmSync(flag, { force: true }); store = real; }
+          return state();
+        });
+      },
+      // Hearing test: listens and compares. It never talks to the model or your memory.
+      'GET /api/hearing': async () => ({ lines: HEARING }),
+      'POST /api/hearing': async req => {
+        const want = HEARING[Number(req.headers['x-line'])], type = req.headers['content-type'] || '';
+        if (!want || !/^audio\//.test(type)) throw new Oops(400, 'That did not come through.');
+        const clip = await body(req, 10e6); spend();
+        const h = await listen(cfg, clip, type, []), same = t => key(t).join(' ') === key(want).join(' ');
+        return { want, heard: h.text, also: h.also, unsure: h.unsure, right: same(h.text) };
+      },
+    };
+
+    return { routes, store: () => store, voice: () => voiceOf(real.read()), setZone: z => { real.timezone = practice.timezone = z; } };
+  };
+  const tale = story(view, sweater), taleJson = JSON.stringify(tale);
+  const owner = openHome(cfg.dataDir);
+
+  // Guests need no passcode. Their browser holds a random ticket, and the ticket
+  // opens one memory folder. The folder's name is a keyed hash, so it reveals nothing.
+  const homes = new Map(), guestDir = path.join(cfg.dataDir, 'guests'), ticketDir = t => path.join(guestDir, mac('guest:' + t).slice(0, 32));
+  fs.mkdirSync(guestDir, { recursive: true, mode: 0o700 });
+  let arrivals = [];
+  const zoneOf = req => { try { const z = String(req.headers['x-tz'] || '').slice(0, 60); return z && new Intl.DateTimeFormat('en', { timeZone: z }) && z; } catch { return ''; } };
+  const guestHome = req => {
+    const t = cookie(req, 'auntie_guest'); if (!cfg.guests || !/^[0-9a-f]{32}$/.test(t)) return null;
+    const dir = ticketDir(t), zone = zoneOf(req); if (!fs.existsSync(dir)) return null;
+    const h = homes.get(dir) || openHome(dir, true, zone || cfg.timezone); homes.delete(dir); homes.set(dir, h);
+    if (homes.size > 300) homes.delete(homes.keys().next().value);
+    if (zone) h.setZone(zone);
+    return h;
+  };
+  const admit = req => {
+    if (!cfg.guests) throw new Oops(403, 'Auntie is only seeing family today.');
+    const who = String(req.headers['fly-client-ip'] || req.socket.remoteAddress).slice(0, 64);
+    arrivals = arrivals.filter(a => Date.now() - a.at < 36e5);
+    if (arrivals.filter(a => a.who === who).length >= 30 || arrivals.length >= 400) throw new Oops(429, 'The house is full, dear. Try again in an hour, or watch the made-up week.');
+    const t = crypto.randomBytes(16).toString('hex'); fs.mkdirSync(ticketDir(t), { recursive: true, mode: 0o700 }); arrivals.push({ who, at: Date.now() });
+    return t;
   };
 
   return http.createServer(async (req, res) => {
@@ -235,20 +266,25 @@ export function createServer(cfg) {
       if (req.method === 'GET' && url.pathname === '/story.json') return send(res, 200, 'application/json', taleJson);
       const line = req.method === 'GET' && url.pathname.match(/^\/api\/speech\/story-(\d)\/(\d)$/);
       if (line) {
-        const parts = LINES[line[1]] ? pieces(LINES[line[1]]) : [], n = Number(line[2]), voice = voiceOf(real.read());
+        const parts = LINES[line[1]] ? pieces(LINES[line[1]]) : [], n = Number(line[2]), voice = owner.voice();
         if (n >= parts.length) throw new Oops(404, 'Not found');
         res.setHeader('x-parts', parts.length);
-        return await play(res, parts[n], voice, fixed(`story-${line[1]}-${n}`, parts[n]));
+        return await play(res, parts[n], voice, fixed(`story-${line[1]}-${n}`, parts[n], voice));
       }
-      if (!authed(req) && req.method === 'GET' && url.pathname === '/api/state') return json(res, 200, { locked: true });
-      if (!authed(req)) throw new Oops(401, 'Who is it?');
+      const home = authed(req) ? owner : guestHome(req);
+      if (req.method === 'POST' && url.pathname === '/api/guest') {
+        if (!home) res.setHeader('set-cookie', `auntie_guest=${admit(req)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`);
+        return json(res, 200, { ok: true });
+      }
+      if (!home && req.method === 'GET' && url.pathname === '/api/state') return json(res, 200, { locked: true });
+      if (!home) throw new Oops(401, 'Who is it?');
       const gasp = req.method === 'GET' && url.pathname.match(/^\/api\/speech\/(quick-(kept|broken|postponed|thinking)-(\d))\/0$/);
-      if (gasp) { if (!QUICK[gasp[2]][gasp[3]]) throw new Oops(404, 'Not found'); return await play(res, QUICK[gasp[2]][gasp[3]], voiceOf(real.read()), fixed(gasp[1], QUICK[gasp[2]][gasp[3]])); }
+      if (gasp) { if (!QUICK[gasp[2]][gasp[3]]) throw new Oops(404, 'Not found'); return await play(res, QUICK[gasp[2]][gasp[3]], home.voice(), fixed(gasp[1], QUICK[gasp[2]][gasp[3]], home.voice())); }
       const speech = req.method === 'GET' && url.pathname.match(/^\/api\/speech\/([0-9a-f]{8})(?:\/(\d))?$/);
       if (speech) {
-        const m = store.read().messages.find(m => m.id === speech[1] && m.role === 'auntie');
+        const m = home.store().read().messages.find(m => m.id === speech[1] && m.role === 'auntie');
         if (!m) throw new Oops(404, 'Not found');
-        const parts = pieces(m.text), n = Number(speech[2] || 0), voice = voiceOf(real.read());
+        const parts = pieces(m.text), n = Number(speech[2] || 0), voice = home.voice();
         if (n >= parts.length) throw new Oops(404, 'Not found');
         if (parts[n + 1]) record(parts[n + 1], voice).catch(() => {});
         res.setHeader('x-parts', parts.length);
@@ -258,11 +294,11 @@ export function createServer(cfg) {
       if (sample) return await play(res, SAMPLE, sample.id);
       const piece = req.method === 'GET' && url.pathname.match(/^\/api\/scrap\/([\w-]{1,40})$/);
       if (piece) {
-        const row = store.read().rows.find(r => r.id === piece[1]);
+        const row = home.store().read().rows.find(r => r.id === piece[1]);
         if (!row) throw new Oops(404, 'Not found');
         return json(res, 200, scrap(row));
       }
-      const route = routes[`${req.method} ${url.pathname}`];
+      const route = home.routes[`${req.method} ${url.pathname}`];
       if (!route) throw new Oops(404, 'Not found');
       const out = await route(req, res);
       if (!res.writableEnded) json(res, 200, out);
