@@ -52,8 +52,8 @@ Round 1: no visible row for a new promise, double rows after postponing, double 
 
 | Suite | Result |
 | --- | --- |
-| Automated (`npm test`) | 26 of 26 passed |
-| Browser, Chromium, desktop and phone size | 38 of 38 passed |
+| Automated (`npm test`) | 29 of 29 passed |
+| Browser, Chromium, desktop and phone size | 42 of 42 passed |
 | Setup with stand-in tools and an old server still running | Passed, waited for the new version |
 | Interruption test with the fix removed | Failed, as it should |
 
@@ -64,32 +64,43 @@ All of these used stand-in AI and speech replies.
 - Round 2 on the real Sprite, with the real model and voices
 - `agent-check.js` and `voice-check.js` against the real services. Accents, speed and noise are therefore **untested**
 - A real person's voice, audible playback, a real phone, Safari or Firefox
-- A denied microphone permission (a missing microphone was tested)
 - A real Sprite restart and the real daily schedule
 
 ## Files
 
 Added in round 2: `lib/motifs.js`, `agent-check.js`, `docs/share-card.png`. Changed: `lib/auntie.js`, `lib/store.js`, `lib/sweater.js`, `lib/voice.js`, `public/*`, `server.js`, `setup.sh`, `test/auntie.test.js`, `README.md`, `SETUP.md`, `docs/preview.png`. No new dependencies.
 
-## Remaining issues
+## Remaining issues, now closed
 
-- A confident mishearing that still makes a sensible promise can get through. "That's not what I said" takes it back.
-- The toast check catches wrong numbers, not every wrong word.
-- The sweater shows the latest 26 rows.
-- Twenty wrong passcodes in ten minutes block new logins for everyone. Log in before a live demo.
+| Issue | Fix |
+| --- | --- |
+| A confident mishearing could slip in | A promise made by voice is always said back with its day. If her reply leaves it out, code adds it |
+| The toast check caught only wrong numbers | It also rejects swapped counts and quotations that are not in the records |
+| Rows past the latest 26 were hard to find | A button opens the older rows |
+| Strangers could lock you out with wrong guesses | Limits are per visitor, and a browser that has logged in before is not affected by others |
+| Login page logged a 401 error | The page now asks quietly whether it is locked |
+| Denied microphone was untested | Tested: she explains how to allow it, and typing still works |
+
+## Still open
+
+- Real voices, accents and the real AI need the checks below, run on the Sprite.
+- The real daily schedule and a real Sprite restart need checking after deployment.
+- The toast check compares numbers and quotations. It cannot judge every other word.
+- The per-visitor login limit relies on Fly's visitor address header. If it is missing, everyone shares the 20 tries, but known browsers still get their own.
+
+## Check with the real services, without touching the live app
+
+```
+fly sprites exec -s auntie-tinsel -- git clone -b hackmas-round-2 https://github.com/kareemakram8/auntie-tinsel-promise-tracker.git /home/sprite/auntie-test
+fly sprites exec -s auntie-tinsel -- /usr/local/share/mise/shims/node /home/sprite/auntie-test/agent-check.js
+fly sprites exec -s auntie-tinsel -- /usr/local/share/mise/shims/node /home/sprite/auntie-test/voice-check.js
+```
 
 ## Deploy (only after approval and merging)
 
 ```
 fly sprites exec -s auntie-tinsel -- git -C /home/sprite/auntie-tinsel-promise-tracker pull
 fly sprites exec -s auntie-tinsel -- bash -l /home/sprite/auntie-tinsel-promise-tracker/setup.sh --auto
-```
-
-Then check the real services:
-
-```
-fly sprites exec -s auntie-tinsel -- /usr/local/share/mise/shims/node /home/sprite/auntie-tinsel-promise-tracker/agent-check.js
-fly sprites exec -s auntie-tinsel -- /usr/local/share/mise/shims/node /home/sprite/auntie-tinsel-promise-tracker/voice-check.js
 ```
 
 To undo round 2, inside the Sprite: `git checkout 21383a1`, then `sprite-env services restart auntie`. Memory stays as it is.

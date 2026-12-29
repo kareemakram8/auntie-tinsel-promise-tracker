@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http';
 import { Store, validDay, dayIn, upgrade } from '../lib/store.js';
 import { spawn } from 'node:child_process';
-import { parse, nag, think, hear, toast, honest, plainToast, context } from '../lib/auntie.js';
+import { parse, nag, think, hear, toast, honest, plainToast, context, readBack } from '../lib/auntie.js';
 import { sweater, ugliness } from '../lib/sweater.js';
 import { _reset } from '../lib/gateway.js';
 import { createServer } from '../server.js';
@@ -52,7 +52,7 @@ test('full voice turn through fake connectors, with no credentials sent', async 
   const g = await up(gate), srv = createServer(cfg({ deepgramBase: g + '/dg', openrouterBase: g + '/or' })), u = await up(srv);
   try {
     const h = { 'x-auntie': '1' };
-    assert.equal((await fetch(u + '/api/state')).status, 401);
+    assert.deepEqual(await (await fetch(u + '/api/state')).json(), { locked: true }); for (const x of ['export', 'sweater.svg', 'speech/00000000', 'voice-sample/aura-2-athena-en']) assert.equal((await fetch(u + '/api/' + x)).status, 401);
     assert.equal((await fetch(u + '/api/login', { method: 'POST', headers: h, body: '{"passcode":"x"}' })).status, 401);
     assert.equal((await fetch(u + '/api/login', { method: 'POST', body: '{"passcode":"cocoa"}' })).status, 403);
     const cookie = (await fetch(u + '/api/login', { method: 'POST', headers: h, body: '{"passcode":"cocoa"}' })).headers.get('set-cookie').split(';')[0];
@@ -244,4 +244,25 @@ test('small words do not trigger a question, important ones do', async () => {
 test('agent check script runs every scenario', async () => {
   const { run } = await import('../agent-check.js'), b = await brain([say('Hello dear')]); const lines = [];
   try { const r = await run(cfg({ openrouterBase: b.base }), l => lines.push(l)); assert.equal(r.n, 15); assert.ok(r.passed < r.n); assert.ok(lines.every(l => !/is not a function|not defined/.test(l)), lines.join('\n')); } finally { b.close(); }
+});
+test('a promise heard by voice is always said back', async () => {
+  const b = await brain([say('Lovely, dear.', [{ type: 'add_promise', text: 'call my mother', due: '' }])]), c = cfg({ openrouterBase: b.base });
+  try { const st = new Store(c.dataDir, 'UTC'); assert.match((await hear(c, st, 'I will call my mother', true)).message.text, /written down: call my mother, today\./); assert.match(st.read().rows[0].comment, /call my mother/);
+    assert.equal((await hear(c, new Store(dir(), 'UTC'), 'typed')).message.text, 'Lovely, dear.'); } finally { b.close(); }
+  const add = [{ type: 'added', text: 'call my mother', due: '2027-01-02' }];
+  assert.equal(readBack(add, 'You will call your mother? Good.', '2026-12-29'), ''); assert.match(readBack(add, 'Good.', '2026-12-29'), /Saturday, January 2/);
+});
+test('toast: swapped counts and made-up quotes are rejected', () => {
+  const w = { from: '2026-12-23', to: '2026-12-29', kept: ['run'], broken: ['read', 'cook'], postponed: [], waiting: [], excuses: [{ promise: 'cook', excuse: 'the oven looked at me funny' }] };
+  assert.ok(honest('One kept, two broken. "The oven looked at me funny," you said, you "rascal".', w, 67));
+  assert.ok(!honest('Two kept, one broken.', w, 67)); assert.ok(!honest('You broke one and kept two.', w, 67)); assert.ok(!honest('You told me "the dog ate it".', w, 67)); assert.ok(honest(plainToast(w, 67), w, 67));
+});
+test('strangers guessing cannot lock out you or your known browser', async () => {
+  const srv = createServer(cfg({ mock: true })), u = await up(srv);
+  const tryIt = (passcode, ip, cookie = '') => fetch(u + '/api/login', { method: 'POST', headers: { 'x-auntie': '1', 'fly-client-ip': ip, cookie }, body: JSON.stringify({ passcode }) });
+  try { const mine = (await tryIt('cocoa', '1.1.1.1')).headers.getSetCookie().find(c => c.startsWith('auntie_known')).split(';')[0];
+    for (let i = 0; i < 20; i++) assert.equal((await tryIt('bad', '6.6.6.6')).status, 401);
+    assert.equal((await tryIt('cocoa', '6.6.6.6')).status, 429); assert.equal((await tryIt('cocoa', '2.2.2.2')).status, 200);
+    for (let i = 0; i < 280; i++) await tryIt('bad', 'x' + i); assert.equal((await tryIt('cocoa', '3.3.3.3')).status, 429); assert.equal((await tryIt('cocoa', '3.3.3.3', mine)).status, 200);
+    for (let i = 0; i < 20; i++) await tryIt('bad', '4.4.4.4', mine); assert.equal((await tryIt('cocoa', '4.4.4.4', mine)).status, 429); } finally { srv.close(); }
 });

@@ -24,8 +24,10 @@ export function createServer(cfg) {
   const mac = v => crypto.createHmac('sha256', cfg.secret).update(v).digest('hex');
   const same = (a, b) => crypto.timingSafeEqual(Buffer.from(mac(a)), Buffer.from(mac(b)));
   const session = mac('session:' + cfg.passcode);
-  const authed = req => (req.headers.cookie || '').split(/;\s*/).some(c => c.startsWith('auntie=') && same(c.slice(7), session));
-  let fails = [];                                  // recent wrong passcodes, all visitors
+  const authed = req => same(cookie(req, 'auntie'), session);
+  let fails = [];                                  // recent wrong passcodes: { at, who }
+  const known = mac('known-device');               // a browser that has logged in before is never locked out by strangers
+  const cookie = (req, name) => (req.headers.cookie || '').split(/;\s*/).find(c => c.startsWith(name + '='))?.slice(name.length + 1) || '';
   const audio = new Map();                         // voice and words -> mp3
   let queue = Promise.resolve();                   // one conversation turn at a time
   let before = null;                               // { was, last }: memory before the last turn, for undo
@@ -131,14 +133,17 @@ export function createServer(cfg) {
       // Blocks other websites from posting on the user's behalf.
       if (req.method === 'POST' && req.headers['x-auntie'] !== '1') throw new Oops(403, 'Forbidden');
       if (req.method === 'POST' && url.pathname === '/api/login') {
-        fails = fails.filter(t => Date.now() - t < 6e5);
-        if (fails.length >= 20) throw new Oops(429, 'Too many guesses. Wait ten minutes.');
+        const who = String(req.headers['fly-client-ip'] || req.socket.remoteAddress).slice(0, 64), friend = same(cookie(req, 'auntie_known'), known);
+        fails = fails.filter(f => Date.now() - f.at < 6e5);
+        // Each visitor gets 20 tries. The shared cap stops guessing from many addresses.
+        if (fails.filter(f => f.who === (friend ? 'friend' : who)).length >= 20 || (!friend && fails.length >= 300)) throw new Oops(429, 'Too many guesses. Wait ten minutes.');
         const { passcode } = JSON.parse(await body(req, 1e3));
-        if (!same(String(passcode || ''), cfg.passcode)) { fails.push(Date.now()); throw new Oops(401, "That's not it, dear."); }
+        if (!same(String(passcode || ''), cfg.passcode)) { fails.push({ at: Date.now(), who: friend ? 'friend' : who }); throw new Oops(401, "That's not it, dear."); }
         const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
-        res.setHeader('set-cookie', `auntie=${session}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${secure}`);
+        res.setHeader('set-cookie', [`auntie=${session}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${secure}`, `auntie_known=${known}; HttpOnly; SameSite=Strict; Path=/api/login; Max-Age=31536000${secure}`]);
         return json(res, 200, { ok: true });
       }
+      if (!authed(req) && req.method === 'GET' && url.pathname === '/api/state') return json(res, 200, { locked: true });
       if (!authed(req)) throw new Oops(401, 'Who is it?');
       const speech = req.method === 'GET' && url.pathname.match(/^\/api\/speech\/([0-9a-f]{8})$/);
       if (speech) {

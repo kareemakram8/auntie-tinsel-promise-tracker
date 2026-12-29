@@ -37,7 +37,10 @@ async function render(s) {
   $('voicemail').textContent = unread.length > 1 ? `Auntie left you ${unread.length} voicemails. Play the first` : 'Auntie left you a voicemail. Play it';
   document.title = (unread.length ? `(${unread.length}) ` : '') + 'Auntie Tinsel';
   await renderSweater(s);
+  const old = s.rows.length - drawn.rows.size;          // rows too old to fit on the sweater
+  $('oldrows').hidden = old < 1; $('oldrows').textContent = `See ${old} older ${old === 1 ? 'row' : 'rows'}`;
 }
+$('oldrows').onclick = () => openStory(now.rows[now.rows.length - drawn.rows.size - 1].id);
 
 function renderPromises(s) {
   const items = [...s.promises.filter(p => p.status === 'open').sort((a, b) => a.due.localeCompare(b.due)), ...s.promises.filter(p => p.status !== 'open').slice(-5).reverse()];
@@ -293,9 +296,10 @@ function showVoices() {
 function hello() { showChanges(); $('heard').textContent = ''; $('misheard').hidden = true; show({ mood: 'cheerful', text: "There you are! Now, what are you promising me you'll do?" }); }
 async function start() {
   const s = await api('state');
+  if (s.locked) return showDoor();
   await render(s);
   const last = s.messages.filter(m => m.role === 'auntie' && !m.unread).at(-1);
   last ? show(last) : hello();
 }
 start().catch(e => { if ($('door').hidden) { showDoor(); $('doorError').textContent = e.message; } });
-setInterval(async () => { if (!busy && recorder?.state !== 'recording' && !$('room').hidden) try { await render(await api('state')); } catch {} }, 60000);
+setInterval(async () => { if (!busy && recorder?.state !== 'recording' && !$('room').hidden) try { const s = await api('state'); if (s.locked) showDoor(); else await render(s); } catch {} }, 60000);
