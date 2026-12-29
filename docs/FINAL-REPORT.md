@@ -1,57 +1,74 @@
-# Final polish report
+# Final report, 29 December 2026
 
-December 29, 2026. Branch: `hackmas-round-2`, brought up to date with `main` first. Merged into `main` with approval. The live Sprite changes only when it is updated.
+Branch `hackmas-round-2`. Not merged, not deployed.
 
-## Problems found and fixed
+## Summary
 
-| Priority | What was wrong | Why it matters | Change | Effort |
-| --- | --- | --- | --- | --- |
-| P0 | "Skip to tomorrow" moved the real calendar, and rehearsing wrote to the real sweater | A demo could spoil real data | A practice sweater with its own memory and calendar. The server refuses to skip real days. A calendar already left ahead can be put back | Medium |
-| P0 | Nobody could see the product without the passcode | A judge met a login box | "Watch a made-up week" on the front door: about 40 seconds without sound, no AI, fixed words, real knitting code. It exposes no private data | Large |
-| P0 | Her hearing had only been tested with computer voices | The biggest unknown | A hearing test in the drawer: read six lines, see what she heard, copy the results | Medium |
-| P0 | Did it, Didn't and Later waited for the AI before anything moved | The page felt stuck | The sweater changes first, and her remark follows. With a pretend AI that takes 2.5 seconds, the change went from 2,554 ms to 28 ms after the click | Medium |
-| P0 | She stayed silent while the AI thought | It felt like a machine loading | A short reaction recorded in advance plays at once (42 ms in the same test), then her real remark. Sad news skips the shortcut and the jokes | Medium |
-| P1 | "Do a run" and "go for a run" counted as different promises | AGAIN could miss a repeat, and duplicates could appear | Matching ignores filler words but keeps "call my brother" and "call my mother" apart | Small |
-| P1 | She saw past excuses only for the current promise | Weaker callbacks | Every past excuse for the same promise is listed for her, oldest first | Small |
-| P1 | The share card downloaded unseen | No moment of delight | A preview with Auntie giving her verdict, then save, or share on phones that allow it | Small |
-| P1 | The samples vanished after the first promise | Newcomers lost the explanation too early | They stay until one promise has an outcome | Small |
-| P2 | Sweater drawings were sent uncompressed | Slow on phones | Compressed, along with other text | Small |
+The promise lifecycle was attacked on purpose, and nine bugs were fixed, two of them able to change or delete the wrong promise. There are six different sweater designs, a finishing ceremony, and an updated landing page. Everything passes with a simulated AI and voice. This version has not yet been run with the real AI, a real voice or a real phone.
+
+## What was added
+
+- Six designs: The Reindeer Disaster, Neon Nightmare, The Gingerbread Incident, The Christmas Explosion, Grandma's Attic, Absolute Nonsense. Each has its own wool, sleeves, trim, collar, hem, palettes and chest piece. The design depends only on the sweater's number, so it never changes and never touches promise data.
+- Dressed-up pictures: telephones with googly eyes, running shoes with antlers, a dumbbell in a Santa hat, a pencil with a face.
+- A ceremony when all five promises are kept or broken: a title, a final score, gold piping, a rosette, confetti and the share card. A postponed promise is still open, so it does not count.
+- Landing page: the headline "Make a promise. I'll remember.", Auntie's greeting in her own speech bubble, and a rail of all six designs.
+- `agent-check.js` grew from 24 to 33 real-AI scenarios and prints a log of input, expected, actual and result.
+
+## Bugs fixed
+
+See [AUDIT.md](AUDIT.md).
 
 ## Files changed
 
-`server.js`, `lib/store.js`, `lib/auntie.js`, `lib/voice.js`, `lib/story.js` (new), `public/index.html`, `public/app.js`, `public/style.css`, `setup.sh`, `agent-check.js`, `test/auntie.test.js`, `README.md`, `SETUP.md`. No new dependencies.
+`lib/designs.js` (new), `lib/sweater.js`, `lib/store.js`, `lib/auntie.js`, `lib/gateway.js`, `server.js`, `public/index.html`, `public/app.js`, `public/style.css`, `agent-check.js`, `test/auntie.test.js`, `docs/`.
 
-## What has been tested, and how
+## Test results
 
-**Real services, on the Sprite, with an earlier version**
-- Voice, hearing and brain checks in `setup.sh`, repeatedly.
-- `voice-check.js`, last run: 38 of 40 right, 2 asked, 0 wrong. Computer voices in four accents, three speeds and two noise levels.
-- `agent-check.js`: 17 of 19 passed. The problems found were fixed, but it has not been rerun.
-- Promises were still there after her program restarted.
+| Kind | Result |
+|---|---|
+| Automated tests, simulated services | 69 of 69 passed |
+| Browser: demo walk on desktop, phone size and reduced motion | 52 of 52 passed |
+| Browser: landing page, visitors, login, six widths from 320 to 1920 px | 56 of 56 passed |
+| Browser: five rows, sixth promise, history | 29 of 29 passed |
+| Browser: made-up week, practice, hearing test, share card | 21 of 21 passed |
+| Browser: whole app, offline, keyboard, microphone refused, export, erase | 91 of 91 passed |
+| 300 random lives of up to 25 steps | No promise lost, swapped or doubled |
+| 24 bursts of quick taps on a slow connection | No wrong sweater shown |
+| AI service down, AI hanging, voice service down (simulated) | Clear message, nothing changed or lost |
+| Check-in program, run by hand with a simulated AI | Left one voicemail, did not repeat it |
+| Secret scan over the full Git history | Nothing found |
 
-**Simulated services, this version**
-- 43 of 43 automated tests.
-- 106 of 106 browser checks in Chromium at desktop and phone sizes.
+The browser is Chromium. Phone tests use a phone-sized window, not a phone.
 
-**Not tested**
-- This version on the Sprite.
-- A real human voice, including Egyptian English. Use "Test her hearing".
-- Whether the sounds and voices are pleasant to listen to.
-- The real daily schedule, and a restart of the whole Sprite.
-- Real phones, Safari, Firefox and screen readers.
-- Real people using it without help.
+## Blocked or not verified
+
+| Test | Why | How to unblock it |
+|---|---|---|
+| Real AI behaviour, 33 scenarios | The development machine has no connectors | Run `agent-check.js` on the Sprite |
+| Real speech in several accents and with noise | Same | Run `voice-check.js` on the Sprite |
+| Egyptian English | Needs a real speaker | Settings and extras, "Test her hearing" |
+| A real phone, Safari, Firefox | None available | Open the page on them |
+| Screen reader | None available | Try VoiceOver or TalkBack |
+| Daily check-in on its real schedule | Would change the live Sprite | Create the automation, then wait for its time |
+| Full Sprite restart | Would interrupt the live app | Restart it, then check that your sweater is still there |
+
+Earlier versions scored 38 of 40 on the voice check and 17 of 19 on the AI check. Those results do not prove anything about this version.
 
 ## Known limits
 
-- A mishearing that still makes a sensible promise can be saved. She says it back, and it can be undone.
-- One sweater per passcode.
-- Voicemails wait on the page.
-- Practice is a setting for the whole app, so two people logged in at once would share it.
+- Visitors spend the owner's Deepgram and OpenRouter credit: 40 turns a day each, 400 a day together.
+- A visitor's sweater belongs to one browser. Clearing cookies loses it.
+- Scheduled voicemails are for the owner's sweater only.
+- She understands English only.
+- The seventh sweater reuses the first design with its sleeves swapped.
 
-## Before submitting
+## Run it
 
-1. Update the Sprite, then run the hearing test in your own voice.
-2. Confirm the daily check-in arrives.
-3. Practise the video on the spare sweater, then record it.
-4. Open the live page in a private window and watch the made-up week, as a judge would.
-5. Post, then submit the form.
+Locally, with a simulated AI and voice:
+
+```
+npm test
+npm run mock      # then open http://localhost:8080
+```
+
+For the real thing, see [SETUP.md](../SETUP.md).

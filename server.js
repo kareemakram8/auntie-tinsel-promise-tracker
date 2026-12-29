@@ -8,6 +8,7 @@ import { Store, clean } from './lib/store.js';
 import { hear, nag, toast, remark, plainly, tender, QUICK } from './lib/auntie.js';
 import { gzipSync } from 'node:zlib';
 import { story, LINES } from './lib/story.js';
+import { DESIGNS } from './lib/designs.js';
 import { listen, speak, pieces, key, VOICES, SAMPLE, HEARING } from './lib/voice.js';
 import { sweater, scrap, ugliness, tally, wardrobe } from './lib/sweater.js';
 
@@ -19,6 +20,9 @@ const FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['ap
   '/bagel.woff2': ['bagel.woff2', 'font/woff2'], '/atkinson-400.woff2': ['atkinson-400.woff2', 'font/woff2'], '/atkinson-700.woff2': ['atkinson-700.woff2', 'font/woff2'] };
 const PAGE = Object.fromEntries(Object.entries(FILES).map(([url, [f, type]]) => [url, [fs.readFileSync(path.join(PUBLIC, f)), type]]));
 // A made-up sweater for the front door and the first-visit samples. Nobody's promises.
+// Six more, one for each design, for the rail on the landing page. All invented.
+const MIX = ['kept', 'broken', 'kept', 'excuse', 'kept', 'broken', 'kept'], THINGS = ['call my brother', 'go for a run', 'read a book', 'go to the gym', 'study maths', 'cook dinner', 'walk the dog', 'wrap the gifts', 'go to bed early', 'clean my room'];
+DESIGNS.forEach((d, n) => { PAGE[`/design-${n}.svg`] = [sweater(Array.from({ length: 5 }, (_, i) => ({ id: `d${n}${i}`, slot: i, sweater: n, kind: MIX[(n * 2 + i) % 7], text: THINGS[(n * 3 + i) % 10], seed: n * 977 + i * 131 + 3, note: '', day: '2026-12-25', slips: 0, again: n % 2 && i === 4 ? 1 : 0 }))), 'image/svg+xml']; });
 PAGE['/sample.svg'] = [sweater([['kept', 'call my brother', 5], ['broken', 'go for a run', 24], ['excuse', 'read a book', 3], ['broken', 'go for a run', 8, 1], ['pending', 'wrap the gifts', 2]].map(([kind, text, seed, again = 0], i) => ({ id: `s${i}`, kind, text, seed, again, note: '', day: '2026-12-25', slips: kind === 'excuse' ? 2 : 0 }))), 'image/svg+xml'];
 export const BUILD = crypto.createHash('sha256').update(['server.js', ...['lib', 'public'].flatMap(d => fs.readdirSync(path.join(ROOT, d)).sort().map(f => path.join(d, f)))].map(f => fs.readFileSync(path.join(ROOT, f))).join('\0')).digest('hex').slice(0, 10);
 class Oops extends Error { constructor(status, msg, heard) { super(msg); this.status = status; this.heard = heard; } }
@@ -34,7 +38,7 @@ export function createServer(cfg) {
   const cookie = (req, name) => (req.headers.cookie || '').split(/;\s*/).find(c => c.startsWith(name + '='))?.slice(name.length + 1) || '';
   const audio = new Map();                         // voice and words -> mp3
   const voiceOf = s => VOICES.some(v => v.id === s.voice) ? s.voice : cfg.voice;
-  const view = st => { const s = st.read(); return { build: BUILD, today: st.today(s), promises: s.promises, facts: s.facts, messages: s.messages.slice(-40), rows: s.rows.toSorted((a, b) => a.sweater - b.sweater || a.slot - b.slot), ugliness: ugliness(s.rows), counts: tally(s.rows), sweaters: wardrobe(s.rows).map(({ n, counts, ugliness }) => ({ n, counts, ugliness })) }; };
+  const view = st => { const s = st.read(); return { build: BUILD, today: st.today(s), promises: s.promises, facts: s.facts, messages: s.messages.slice(-40), rows: s.rows.toSorted((a, b) => a.sweater - b.sweater || a.slot - b.slot), ugliness: ugliness(s.rows), counts: tally(s.rows), sweaters: wardrobe(s.rows).map(({ rows, ...w }) => w), designs: DESIGNS.map(d => d.name) }; };
   // Keeps the recording, or the one in progress, so asking twice costs once.
   const record = (text, voice, file) => {
     const key = `${voice}:${text}`;

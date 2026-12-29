@@ -562,3 +562,23 @@ test('three hundred random lives: no promise is ever lost, swapped or doubled', 
     for (const [id, p] of truth) { const q = s.promises.find(q => q.id === id), r = s.rows.filter(r => r.promise === id); assert.equal(r.length, 1); assert.deepEqual([q.text, q.status, r[0].text, [r[0].sweater, r[0].slot]], [p.text, p.status, p.text, p.place]); }
   }
 });
+
+// ---- Six designs and the finishing ceremony
+test('six designs: truly different, the same after every refresh, and blind to your data', async () => {
+  const { DESIGNS } = await import('../lib/designs.js'), { designOf, wardrobe } = await import('../lib/sweater.js');
+  assert.deepEqual(DESIGNS.map(d => d.name), ['The Reindeer Disaster', 'Neon Nightmare', 'The Gingerbread Incident', 'The Christmas Explosion', "Grandma's Attic", 'Absolute Nonsense']);
+  const flat = d => JSON.stringify([d.left(3, 4), ...Array.from({ length: 200 }, (_, i) => [d.left(i % 20, i), d.right(i % 20, i), d.yoke(i % 56, i % 12), d.trimAt(i % 56, i % 3, 1)])]);
+  for (const part of [d => d.base, d => d.collar + d.chest, d => d.hem(0), d => JSON.stringify(d.nice), flat]) assert.equal(new Set(DESIGNS.map(part)).size, 6);
+  assert.ok(DESIGNS.every(d => d.nice.length === 5 && new Set(d.nice.map(n => n[0])).size === 5));
+  const st = new Store(dir(), 'UTC'); for (let i = 0; i < 32; i++) st.apply([{ type: 'add_promise', text: 'chore ' + i }]); const was = JSON.stringify(st.read()), w = wardrobe(st.read().rows);
+  assert.equal(w.length, 7); assert.equal(w[6].design, w[0].design); assert.equal(new Set(w.slice(0, 6).map(x => sweater(x.rows))).size, 6); assert.notEqual(sweater(w[0].rows), sweater(w[6].rows.concat()));
+  for (const x of w) { const svg = sweater(x.rows); assert.equal(svg, sweater(structuredClone(x.rows))); assert.ok(!/undefined|NaN|false/.test(svg), x.design); assert.equal((svg.match(/<g[ >]/g) || []).length, (svg.match(/<\/g>/g) || []).length); }
+  assert.equal(JSON.stringify(st.read()), was); assert.equal(designOf(0).name, DESIGNS[0].name);
+});
+test('finishing: five kept or broken rows earn a name, a rosette and a fixed score', async () => {
+  const { wardrobe } = await import('../lib/sweater.js'), st = five(), one = () => wardrobe(st.read().rows)[0];
+  FIVE.slice(0, 4).forEach((t, i) => end(st, t, i % 2 ? 'broken' : 'kept')); assert.equal(one().done, false); assert.equal(one().title, '');
+  st.apply([{ type: 'reschedule', id: st.read().promises[4].id, due: day(st, 5) }]); assert.equal(one().done, false);      // postponed is not an ending
+  const before = sweater(one().rows); end(st, FIVE[4], 'kept'); const w = one(); assert.equal(w.done, true); assert.ok(w.title.length > 5); assert.equal(w.ugliness, 40); assert.notEqual(sweater(w.rows), before); assert.match(sweater(w.rows), /, finished: 3 kept, 2 broken/);
+  five(st, ['swim']); assert.equal(one().title, w.title); assert.equal(sweater(one().rows), sweater(w.rows)); assert.equal(wardrobe(st.read().rows)[1].done, false);
+});
