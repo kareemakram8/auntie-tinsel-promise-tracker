@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http';
-import { Store, validDay } from '../lib/store.js';
-import { parse, nag, think } from '../lib/auntie.js';
+import { Store, validDay, dayIn, upgrade } from '../lib/store.js';
+import { spawn } from 'node:child_process';
+import { parse, nag, think, hear, toast, honest, plainToast, context } from '../lib/auntie.js';
 import { sweater, ugliness } from '../lib/sweater.js';
 import { _reset } from '../lib/gateway.js';
 import { createServer } from '../server.js';
@@ -13,12 +14,12 @@ const up = s => new Promise(r => s.listen(0, () => r(`http://localhost:${s.addre
 test('promises: add, postpone, break, and refuse nonsense', () => {
   const st = new Store(dir(), 'UTC'), t = st.today();
   st.apply([{ type: 'add_promise', text: 'call mum', due: '2020-01-01' }, { type: 'add_promise', text: 'Call Mum' }, { type: 'resolve', id: 'nope', outcome: 'kept' }, null, { type: 'drop_table' }]);
-  let s = st.read(); assert.equal(s.promises.length, 1); assert.equal(s.promises[0].due, t); assert.equal(s.rows.length, 0);
+  let s = st.read(); assert.equal(s.promises.length, 1); assert.equal(s.promises[0].due, t); assert.deepEqual(s.rows.map(r => r.kind), ['pending']);
   const id = s.promises[0].id;
-  st.apply([{ type: 'reschedule', id, due: '2020-01-01' }]); assert.equal(st.read().rows.length, 0);
-  st.apply([{ type: 'reschedule', id, due: '2099-01-01', excuse: 'rain' }]);
+  st.apply([{ type: 'reschedule', id, due: '2020-01-01' }]); assert.equal(st.read().rows[0].kind, 'pending');
+  st.apply([{ type: 'reschedule', id, due: '2099-01-01', excuse: 'rain' }]); assert.deepEqual(st.read().rows.map(r => r.kind), ['excuse']);
   st.apply([{ type: 'resolve', id, outcome: 'broken', excuse: 'more rain' }]); st.apply([{ type: 'resolve', id, outcome: 'kept' }]);
-  s = st.read(); assert.deepEqual(s.rows.map(r => r.kind), ['excuse', 'broken']); assert.equal(s.promises[0].excuses.length, 2);
+  s = st.read(); assert.deepEqual(s.rows.map(r => r.kind), ['broken']); assert.equal(s.rows[0].slips, 1); assert.equal(s.promises[0].excuses.length, 2);
   assert.equal(validDay('2026-02-30'), false);
 });
 test('nags once per day, again after a skipped day', async () => {
@@ -90,4 +91,110 @@ test('recovers when the model answers in plain text or a try is refused', async 
     assert.equal(bodies.length, 3); assert.equal(bodies[0].response_format.type, 'json_schema');
     assert.equal(JSON.parse(bodies[0].messages[2].content).reply, 'Hello dear');
   } finally { gate.close(); _reset(); }
+});
+
+// ---- helpers for the tests below
+const brain = async (answers) => { // a fake OpenRouter that gives these answers in order
+  const seen = []; const srv = http.createServer(async (q, r) => {
+    const b = []; for await (const c of q) b.push(c); seen.push(JSON.parse(Buffer.concat(b)));
+    const a = answers[Math.min(seen.length - 1, answers.length - 1)];
+    if (a === 500) { r.statusCode = 500; return r.end('down'); }
+    r.setHeader('content-type', 'application/json'); r.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(a) } }] }));
+  });
+  _reset(); return { base: await up(srv), seen, close: () => { srv.close(); _reset(); } };
+};
+const say = (reply, actions = [], more = {}) => ({ reply, mood: 'cheerful', unclear: false, actions, ...more });
+const day = (st, n) => new Date(Date.parse(st.today()) + n * 864e5).toISOString().slice(0, 10);
+
+test('old data: upgraded once, backed up, nothing lost, no duplicate rows', () => {
+  const d = dir(), f = path.join(d, 'memory.json');
+  const P = (id, text, status, o = {}) => ({ id, text, status, due: '2026-12-30', made: '2026-12-28', excuses: [], nagged: '', ...o });
+  const R = (id, kind, text) => ({ id, kind, text, note: 'n', day: '2026-12-29', seed: 7 });
+  const old = { version: 1, dayOffset: 0, facts: ['likes cocoa'], messages: [{ id: 'm', role: 'you', text: 'hi' }], usage: { day: '', count: 0 },
+    promises: [P('p1', 'run', 'kept', { closed: '2026-12-29' }), P('p2', 'read', 'open', { excuses: [{ day: '2026-12-29', text: 'tired' }] }), P('p3', 'cook', 'open')],
+    rows: [R('r0', 'excuse', 'run'), R('r1', 'kept', 'run'), R('r2', 'excuse', 'read')] };
+  const raw = JSON.stringify(old); fs.writeFileSync(f, raw);
+  const st = new Store(d, 'UTC'), a = st.read(); assert.deepEqual(a, st.read()); assert.equal(fs.readFileSync(f, 'utf8'), raw);
+  st.update(() => {}); const b = st.read();
+  assert.deepEqual(b.rows, a.rows); assert.deepEqual(b.facts, old.facts); assert.equal(b.messages.length, 1);
+  assert.deepEqual(b.rows.map(r => [r.kind, r.promise]), [['excuse', undefined], ['kept', 'p1'], ['excuse', 'p2'], ['pending', 'p3']]);
+  assert.equal(fs.readFileSync(st.backup, 'utf8'), raw); assert.deepEqual(upgrade(b), b);
+  st.apply([{ type: 'resolve', id: 'p2', outcome: 'kept' }]); assert.equal(st.read().rows.length, 4);
+  st.reset(); assert.deepEqual(fs.readdirSync(d), []);
+});
+test('correct, forget and near-duplicate promises', () => {
+  const st = new Store(dir(), 'UTC');
+  st.apply([{ type: 'add_promise', text: 'call my sister', due: day(st, 1) }]); const id = st.read().promises[0].id;
+  assert.equal(st.apply([{ type: 'add_promise', text: 'Call my sister!' }])[0].type, 'already');
+  st.apply([{ type: 'correct', id, text: 'call my brother' }]); let s = st.read();
+  assert.equal(s.promises[0].text, 'call my brother'); assert.equal(s.rows[0].text, 'call my brother'); assert.equal(s.rows.length, 1); assert.equal(s.promises[0].slips, 0);
+  st.apply([{ type: 'forget', id }]); s = st.read(); assert.equal(s.promises.length + s.rows.length, 0);
+});
+test('odd speech creates nothing, even if the model tries', async () => {
+  const b = await brain([say('Pull back what, dear?', [{ type: 'add_promise', text: 'pull back' }], { unclear: true })]);
+  const c = cfg({ openrouterBase: b.base }), st = new Store(c.dataDir, 'UTC');
+  try { const out = await hear(c, st, 'I will pull back tomorrow', true); assert.equal(out.unclear, true); assert.equal(st.read().promises.length, 0); assert.match(b.seen[0].messages.at(-1).content, /^\[spoken\]/); } finally { b.close(); }
+});
+test('she cannot claim an action that was refused', async () => {
+  const b = await brain([say("All done, it's in the book!", [{ type: 'resolve', id: 'ghost', outcome: 'kept' }])]);
+  const c = cfg({ openrouterBase: b.base }), st = new Store(c.dataDir, 'UTC');
+  try { const out = await hear(c, st, 'I did it'); assert.match(out.message.text, /haven't written anything down/); assert.equal(out.changes.length, 0); } finally { b.close(); }
+});
+test('old excuses and recent lines reach her, and rows keep her comment', async () => {
+  const c = cfg({ mock: true }), st = new Store(c.dataDir, 'UTC');
+  await hear(c, st, "I'll go for a run"); const first = st.read().rows[0].comment; assert.ok(first);
+  await hear(c, st, 'I forgot, the cat was asleep on my shoes'); const text = context(st);
+  assert.match(text, /cat was asleep on my shoes/); assert.ok(text.split('RECENT LINES')[1].includes('neon yarn')); assert.notEqual(st.read().rows[0].comment, first);
+});
+test('check-ins: two at once make one call, a failure can be retried', async () => {
+  const b = await brain([say('Did you run?')]); const c = cfg({ openrouterBase: b.base }), st = new Store(c.dataDir, 'UTC');
+  st.apply([{ type: 'add_promise', text: 'run' }, { type: 'add_promise', text: 'later thing', due: day(st, 2) }]);
+  try { const got = await Promise.all([nag(c, st), nag(c, new Store(c.dataDir, 'UTC'))]); assert.equal(got.filter(Boolean).length, 1); assert.equal(b.seen.length, 1); assert.ok(!/later thing/.test(b.seen[0].messages.at(-1).content)); } finally { b.close(); }
+  const x = await brain([500]); const st2 = new Store(dir(), 'UTC'); st2.apply([{ type: 'add_promise', text: 'run' }]);
+  try { await assert.rejects(nag(cfg({ openrouterBase: x.base }), st2)); assert.equal(st2.dueForNag().length, 1); assert.equal(st2.read().messages.length, 0); } finally { x.close(); }
+});
+test('days follow the chosen time zone', () => {
+  const late = new Date('2026-12-31T22:30:00Z');
+  assert.equal(dayIn('Africa/Cairo', late), '2027-01-01'); assert.equal(dayIn('UTC', late), '2026-12-31'); assert.equal(dayIn('America/Los_Angeles', late), '2026-12-31');
+});
+test('toast: counted by code, false numbers rejected', async () => {
+  const c0 = cfg({}), st = new Store(c0.dataDir, 'UTC');
+  assert.equal(await toast(c0, st, 0), null);
+  st.apply(['run', 'read', 'cook'].map(text => ({ type: 'add_promise', text }))); const [x, y, z] = st.read().promises.map(p => p.id);
+  st.apply([{ type: 'resolve', id: x, outcome: 'kept' }, { type: 'reschedule', id: y, due: day(st, 1), excuse: 'fell asleep' }, { type: 'resolve', id: z, outcome: 'broken', excuse: 'the oven looked at me funny' }]);
+  const w = st.week(); assert.deepEqual([w.kept, w.broken, w.postponed, w.waiting], [['run'], ['cook'], ['read'], ['read']]); assert.equal(w.excuses.length, 2);
+  assert.ok(honest(plainToast(w, 47), w, 47)); assert.ok(!honest('You kept nine promises', w, 47)); assert.ok(!honest('A sweater 80 percent ugly', w, 47));
+  const b = await brain([{ reply: 'You broke seven promises!' }]);
+  try { const t = await toast({ ...c0, openrouterBase: b.base }, st, 47); assert.equal(b.seen.length, 3); assert.equal(t.message.text, plainToast(w, 47)); assert.deepEqual([t.stats.kept, t.stats.broken, t.stats.postponed], [1, 1, 1]); } finally { b.close(); }
+  st.update(s => { s.dayOffset = 8; }); assert.equal(st.week().kept.length, 0);
+});
+test('separate processes do not lose each other\'s changes', async () => {
+  const d = dir(), url = new URL('../lib/store.js', import.meta.url).href;
+  const code = `import(${JSON.stringify(url)}).then(({Store})=>{const s=new Store(${JSON.stringify(d)},'UTC');for(let i=0;i<40;i++)s.update(x=>{x.dayOffset++})})`;
+  const ends = await Promise.all([1, 2, 3].map(() => new Promise(r => spawn(process.execPath, ['-e', code]).on('exit', r))));
+  assert.deepEqual(ends, [0, 0, 0]); assert.equal(new Store(d, 'UTC').read().dayOffset, 120);
+});
+test('undo refuses to wipe a newer voicemail; memory survives a crash', async () => {
+  const d = dir(), port = 20000 + Math.floor(Math.random() * 20000), u = `http://localhost:${port}`, h = { 'x-auntie': '1' };
+  const boot = async () => { const p = spawn(process.execPath, ['server.js'], { env: { ...process.env, MOCK: '1', PASSCODE: 'cocoa', DATA_DIR: d, PORT: String(port) }, stdio: 'ignore' }); for (let i = 0; i < 60; i++) { try { if ((await fetch(u + '/healthz')).ok) return p; } catch {} await new Promise(r => setTimeout(r, 50)); } throw new Error('no start'); };
+  let p = await boot();
+  try {
+    const cookie = (await fetch(u + '/api/login', { method: 'POST', headers: h, body: '{"passcode":"cocoa"}' })).headers.get('set-cookie').split(';')[0], H = { ...h, cookie };
+    const post = (x, body = '{}') => fetch(u + '/api/' + x, { method: 'POST', headers: H, body });
+    await post('say', '{"text":"I\'ll call my brother"}'); new Store(d, 'UTC').say('auntie', 'Yoo-hoo!', { voicemail: true, unread: true });
+    assert.equal((await post('undo')).status, 409);
+    const gone = new Promise(r => p.on('exit', r)); p.kill('SIGKILL'); await gone; p = await boot();
+    const s = await (await fetch(u + '/api/state', { headers: { cookie } })).json();
+    assert.equal(s.promises[0].text, 'call my brother'); assert.equal(s.rows[0].kind, 'pending'); assert.ok(s.messages.some(m => m.voicemail));
+    const dump = await (await fetch(u + '/api/export', { headers: { cookie } })).json(); assert.equal(dump.promises.length, 1); assert.ok(!JSON.stringify(dump).includes('cocoa'));
+    assert.equal((await post('toast')).status, 409); await post('reset'); assert.equal(new Store(d, 'UTC').read().promises.length, 0);
+  } finally { p.kill('SIGKILL'); }
+});
+test('voice check script runs and grades answers', async () => {
+  const { run, distort } = await import('../voice-check.js'); _reset(); let n = 0;
+  const gate = http.createServer(async (q, r) => { const b = []; for await (const c of q) b.push(c);
+    if (q.url.includes('/speak')) { r.setHeader('content-type', 'audio/l16'); return r.end(Buffer.alloc(3200, 9)); }
+    assert.equal(Buffer.concat(b).toString('latin1', 0, 4), 'RIFF'); n++; r.setHeader('content-type', 'application/json');
+    r.end(JSON.stringify({ results: { channels: [{ alternatives: [{ transcript: n % 2 ? 'I will call my brother tomorrow' : 'I will pull back', confidence: n % 4 ? 0.99 : 0.4 }] }] } })); });
+  try { const out = await run(cfg({ deepgramBase: await up(gate) }), () => {}); assert.equal(out.right + out.caught + out.missed, 40); assert.ok(out.right && out.caught && out.missed); assert.equal(distort(new Int16Array(100), 2, 0).length, 50); } finally { gate.close(); _reset(); }
 });

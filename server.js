@@ -5,9 +5,9 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { loadConfig } from './lib/config.js';
 import { Store, clean } from './lib/store.js';
-import { hear, nag } from './lib/auntie.js';
+import { hear, nag, toast } from './lib/auntie.js';
 import { listen, speak } from './lib/voice.js';
-import { sweater, ugliness } from './lib/sweater.js';
+import { sweater, ugliness, tally } from './lib/sweater.js';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'] };
@@ -23,18 +23,19 @@ export function createServer(cfg) {
   let fails = [];                                  // recent wrong passcodes, all visitors
   const audio = new Map();                         // message id -> mp3
   let queue = Promise.resolve();                   // one conversation turn at a time
-  let before = null;                               // memory as it was before the last turn, for undo
+  let before = null;                               // { was, last }: memory before the last turn, for undo
   const inTurn = fn => (queue = queue.then(fn, fn));
 
   const state = () => {
     const s = store.read();
-    return { today: store.today(s), demo: cfg.demo, mock: cfg.mock, promises: s.promises, facts: s.facts, messages: s.messages.slice(-40), rows: s.rows.length, ugliness: ugliness(s.rows), counts: { kept: s.rows.filter(r => r.kind === 'kept').length, broken: s.rows.filter(r => r.kind === 'broken').length, excuse: s.rows.filter(r => r.kind === 'excuse').length } };
+    return { today: store.today(s), demo: cfg.demo, mock: cfg.mock, promises: s.promises, facts: s.facts, messages: s.messages.slice(-40), rows: s.rows, ugliness: ugliness(s.rows), counts: tally(s.rows) };
   };
   const spend = () => { if (!store.spend(cfg.dailyLimit)) throw new Oops(429, "Auntie has talked herself hoarse for today. She'll be back tomorrow."); };
 
-  const converse = async text => {
-    const was = store.read(), out = await hear(cfg, store, text);
-    before = was;
+  const converse = async (text, spoken) => {
+    const was = store.read(), out = await hear(cfg, store, text, spoken);
+    if (out.unclear) { before = null; return { ...out, unsure: true, heard: text, state: state() }; }
+    before = { was, last: out.message.id };
     return { ...out, heard: text, state: state() };
   };
 
@@ -57,18 +58,26 @@ export function createServer(cfg) {
         const heard = await listen(cfg, clip, type, store.read().promises.filter(p => p.status === 'open').map(p => p.text));
         const text = clean(heard.text, 1000);
         if (!text) throw new Oops(422, "I couldn't make that out. Speak up, dear.");
-        if (heard.unsure) return { unsure: true, heard: text };
-        return converse(text);
+        if (heard.unsure) return { unsure: true, heard: text, doubts: heard.doubts };
+        return converse(text, true);
       });
     },
     // Takes back the last turn, for when she misheard. Spending is not refunded.
     'POST /api/undo': async () => inTurn(async () => {
-      if (!before) throw new Oops(409, 'There is nothing to take back.');
-      store.update(s => { Object.assign(s, before, { usage: s.usage }); });
-      before = null;
+      const b = before; before = null;
+      if (!b) throw new Oops(409, 'There is nothing to take back.');
+      // Something newer has happened, such as a scheduled voicemail. Do not wipe it.
+      const ok = store.update(s => { if (s.messages.at(-1)?.id !== b.last) return false; Object.assign(s, b.was, { usage: s.usage }); return true; });
+      if (!ok) throw new Oops(409, 'Too late to take that back, dear. Just tell me what I got wrong.');
       return { state: state() };
     }),
     'POST /api/nag': async () => inTurn(async () => { before = null; if (store.dueForNag().length) spend(); return { message: await nag(cfg, store), state: state() }; }),
+    'POST /api/toast': async () => inTurn(async () => {
+      const w = store.week();
+      if (!w.kept.length && !w.broken.length && !w.postponed.length) throw new Oops(409, 'Nothing to toast yet, dear. Keep, break or postpone a promise first.');
+      spend(); before = null;
+      return { ...(await toast(cfg, store, ugliness(store.read().rows))), state: state() };
+    }),
     'POST /api/read': async () => { store.update(s => s.messages.forEach(m => { delete m.unread; })); return state(); },
     'POST /api/reset': async () => inTurn(async () => { const { usage } = store.read(); store.reset(); store.update(s => { s.usage = usage; }); audio.clear(); before = null; return state(); }),
     'POST /api/skip-day': async () => { if (!cfg.demo) throw new Oops(404, 'Not found'); before = null; store.update(s => { s.dayOffset++; }); return state(); },

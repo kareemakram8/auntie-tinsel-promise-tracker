@@ -4,7 +4,7 @@
 
 ![Auntie Tinsel looking stern beside a half-lovely, half-hideous Christmas sweater](docs/preview.png)
 
-Tell her what you're going to do, out loud. She writes it down, checks up on you when it's due, and quotes your old excuses back at you. Keep a promise and she knits a lovely row. Break one and you get neon stripes, googly eyes and a crooked reindeer with a blinking nose. Postpone one and she leaves a loose thread.
+Tell her what you're going to do, out loud. She writes it down, checks up on you when it's due, and quotes your old excuses back at you. Every promise casts on an unfinished row straight away. Keep it and she knits a lovely row. Break it and you get neon stripes, googly eyes and a crooked reindeer with a blinking nose. Postpone one and she leaves a loose thread.
 
 Built for Fly.io Hack-mas 2026.
 
@@ -21,7 +21,10 @@ your voice -> web page -> Sprite (Node server, no dependencies)
 - **Runs on a Sprite.** Her memory is one JSON file on the Sprite's durable disk.
 - **Uses two Sprites connectors.** The code contains no API keys and sends no `Authorization` header. The gateway adds the credentials.
 - **Acts on her own.** A scheduled run finds promises that are due and leaves you a voicemail.
-- **Checks the model's work.** The model can only propose adding, resolving, postponing or remembering. `lib/store.js` validates every change.
+- **Checks the model's work.** The model can only propose changes. `lib/store.js` validates each one, and if none is accepted she says so instead of pretending.
+- **Asks when she mishears.** Unclear audio or odd sentences are held for you to correct, and nothing is saved until you do.
+- **Tells the story of every row.** Tap one to see the promise, dates, excuses and what she said.
+- **Gives a Christmas toast.** She sums up your last seven days. The numbers are counted by code, not by the model.
 - **Private by default.** The page needs a passcode, and a daily limit caps spending.
 
 ## Try it without any accounts

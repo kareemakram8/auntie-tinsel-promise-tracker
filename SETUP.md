@@ -66,6 +66,10 @@ fly sprites automations create auntie-tinsel nag \
 
 Inside the Sprite: `git pull && sprite-env services restart auntie`
 
+## Check how well she hears
+
+Inside the Sprite: `node voice-check.js`. It tests four accents, three speeds and two noise levels with 48 small paid Deepgram calls, and doesn't touch your promises.
+
 ## Settings
 
 Edit `~/.auntie-tinsel/config.json` in the Sprite, then restart: `model`, `voice`, `timezone`, `dailyLimit` (turns per day, default 200), `demo`.
