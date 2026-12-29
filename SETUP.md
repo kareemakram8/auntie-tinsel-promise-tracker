@@ -68,11 +68,11 @@ Inside the Sprite: `git pull && sprite-env services restart auntie`
 
 ## Rehearse and record
 
-Open "Auntie's drawer" and choose "Practise on a spare sweater". It has its own memory and calendar, so your real promises are safe. "Watch a made-up week" plays a fixed story with no AI, and needs no passcode.
+Open "Settings and extras" and choose "Practise on a spare sweater". It has its own memory and calendar, so your real promises are safe. "Watch a made-up week" plays a fixed story with no AI, and needs no passcode.
 
 ## Check how well she hears
 
-"Test her hearing" in the drawer uses your own voice. The script below uses computer voices.
+"Test her hearing" in "Settings and extras" uses your own voice. The script below uses computer voices.
 
 Inside the Sprite: `node voice-check.js`. It tests four accents, three speeds and two noise levels and checks what she would write down, with about 90 small Deepgram calls and 40 model calls. It doesn't touch your promises.
 

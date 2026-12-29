@@ -31,7 +31,7 @@ December 29, 2026. Branch: `hackmas-round-2`, brought up to date with `main` fir
 
 **Simulated services, this version**
 - 43 of 43 automated tests.
-- 102 of 102 browser checks in Chromium at desktop and phone sizes.
+- 106 of 106 browser checks in Chromium at desktop and phone sizes.
 
 **Not tested**
 - This version on the Sprite.

@@ -51,18 +51,20 @@ async function render(s) {
 }
 $('oldrows').onclick = () => openStory(now.rows[now.rows.length - drawn.rows.size - 1].id);
 
-const FEW = 5, BATCH = 12; let finishedShown = FEW;
+// Six finished tags fill whole rows. The rest fold away only when there are
+// enough of them to be worth a button, never for one or two.
+const FEW = 6, WORTH = 4, BATCH = 12; let finishedShown = FEW;
 $('more').onclick = () => {
   const first = now.promises.filter(p => p.status === 'open').length + finishedShown, all = now.promises.length;
-  const opening = first < all; finishedShown = opening ? finishedShown + BATCH : FEW;
+  const opening = $('promises').children.length < all; finishedShown = opening ? finishedShown + BATCH : FEW;
   renderPromises(now);
   (opening ? $('promises').children[first].querySelector('.name') : $('more')).focus({ preventScroll: !opening });
 };
 function renderPromises(s) {
   const finished = s.promises.filter(p => p.status !== 'open').map((p, i) => [p, i]).sort(([a, i], [b, j]) => (b.closed || '').localeCompare(a.closed || '') || j - i).map(([p]) => p);
-  const items = [...s.promises.filter(p => p.status === 'open').sort((a, b) => a.due.localeCompare(b.due)), ...finished.slice(0, finishedShown)];
-  const left = finished.length - finishedShown;
-  $('more').hidden = finished.length <= FEW;
+  const items = [...s.promises.filter(p => p.status === 'open').sort((a, b) => a.due.localeCompare(b.due)), ...finished.slice(0, finished.length < FEW + WORTH || finished.length - finishedShown < WORTH ? finished.length : finishedShown)];
+  const shownNow = items.length - s.promises.filter(p => p.status === 'open').length, left = finished.length - shownNow;
+  $('more').hidden = finished.length < FEW + WORTH;
   $('more').textContent = left > 0 ? `Show ${Math.min(left, BATCH)} older ${left === 1 ? 'promise' : 'promises'}` : 'Show fewer';
   $('promises').replaceChildren(...items.map(p => {
     const li = el('li', p.status), late = p.status === 'open' && p.due < s.today;
@@ -157,14 +159,18 @@ function layStrand(t = 0) {
   const room = $('room').getBoundingClientRect(), ball = $('talk').querySelector('svg').getBoundingClientRect(), rows = $('sweater').querySelectorAll('.hit'), end = rows.length ? rows[rows.length - 1] : $('sweater').querySelector('.band');
   if (!end || !ball.width) return;
   const to = end.getBoundingClientRect(), below = to.top > ball.bottom || narrow.matches, A = below ? [ball.left - room.left + 6, ball.top + ball.height / 2 - room.top] : [ball.left + ball.width / 2 - room.left, ball.top + ball.height * .8 - room.top], B = [to.left - room.left + 6, to.top + to.height / 2 - room.top];
-  // On a phone it hangs down the left margin, clear of the words.
-  // Beside a long sweater it climbs the gap between the columns.
-  const gap = $('ledger').getBoundingClientRect().left - room.left - 24, climbs = !below && A[1] - B[1] > 420;
-  const C = below ? [-50, A[1] + 10] : climbs ? [gap - 10, A[1] + 30] : [A[0] + 150, A[1] + 90], D = below ? [-50, B[1] - 10] : climbs ? [gap - 45, B[1] + 20] : [B[0] - 110, B[1] + 130];
+  // On a phone it hangs down the left margin. Beside a short sweater it sags across.
+  // Beside a longer one it climbs the gap between the columns until it is level
+  // with the wool, and only then turns in, so it can never cross the words.
+  const gap = $('ledger').getBoundingClientRect().left - room.left - 26, hem = $('sweater').getBoundingClientRect().bottom - room.top;
+  const legs = below ? [[A, [-50, A[1] + 10], [-50, B[1] - 10], B]]
+    : A[1] < hem + 90 ? [[A, [A[0] + 150, A[1] + 90], [B[0] - 110, B[1] + 130], B]]
+    : [[A, [A[0] + 130, A[1] + 60], [gap, hem + (A[1] - hem) * .6], [gap, hem - 10]], [[gap, hem - 10], [gap, hem - 70], [B[0] - 70, B[1] + 20], B]];
   const heard = $('talk').getAttribute('aria-pressed') === 'true', spoken = $('auntie').classList.contains('talking'), amp = calm.matches ? 0 : heard ? 3 + level * 26 : spoken ? 5 + 4 * Math.sin(t / 90) : 0;
   let d = '';
-  for (let i = 0; i <= 70; i++) {
-    const u = i / 70, v = 1 - u, q = k => v ** 3 * A[k] + 3 * v * v * u * C[k] + 3 * v * u * u * D[k] + u ** 3 * B[k];
+  for (let i = 0; i <= 80; i++) {
+    const u = i / 80, at = Math.min(legs.length - 1, Math.floor(u * legs.length)), t1 = u * legs.length - at, v = 1 - t1, [P, Q, R, S] = legs[at];
+    const q = k => v ** 3 * P[k] + 3 * v * v * t1 * Q[k] + 3 * v * t1 * t1 * R[k] + t1 ** 3 * S[k];
     const off = amp * Math.sin(u * 34 - t / 70 * (spoken ? -1 : 1)) * Math.sin(Math.PI * u);
     d += `${i ? 'L' : 'M'}${q(0).toFixed(1)} ${(q(1) + off).toFixed(1)}`;
   }

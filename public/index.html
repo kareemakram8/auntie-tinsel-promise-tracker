@@ -99,10 +99,25 @@
     <header><h2>What you've promised</h2></header>
     <ul id="promises"></ul>
     <button id="more" class="quiet" hidden></button>
-    <details id="drawer"><summary>Auntie's drawer</summary><div>
-      <button id="log" class="quiet">Our conversation</button><button id="voices" class="quiet">Change her voice</button><button id="ears" class="quiet">Test her hearing</button><button id="practise" class="quiet">Practise on a spare sweater</button><button id="replayStory" class="quiet">Watch a made-up week</button><button id="call" class="quiet">Ask her to check up on me</button>
-      <a href="/api/export" download class="button quiet">Export memory</a><button id="reset" class="quiet">Start over</button>
-    </div></details>
+    <details id="drawer"><summary>Settings and extras</summary>
+      <h3>Auntie</h3>
+      <ul>
+        <li><button id="voices" class="quiet">Change her voice</button><span>Listen to four and pick your favourite.</span></li>
+        <li><button id="log" class="quiet">Our conversation</button><span>Read back what you have both said.</span></li>
+        <li><button id="call" class="quiet">Ask her to check up on me</button><span>She calls now about anything due today or late.</span></li>
+        <li><button id="ears" class="quiet">Test her hearing</button><span>Read six lines and see if she understands your voice.</span></li>
+      </ul>
+      <h3>Try things out</h3>
+      <ul>
+        <li><button id="practise" class="quiet">Practise on a spare sweater</button><span>Play and skip days. Your real sweater is not touched.</span></li>
+        <li><button id="replayStory" class="quiet">Watch a made-up week</button><span>A one-minute story that shows how it all works.</span></li>
+      </ul>
+      <h3>Your data</h3>
+      <ul>
+        <li><a href="/api/export" download class="button quiet">Export memory</a><span>Download everything she remembers.</span></li>
+        <li><button id="reset" class="quiet">Start over</button><span>Erase every promise and begin a new sweater.</span></li>
+      </ul>
+    </details>
   </section>
 </main>
 <button id="dock" hidden aria-label="Talk to Auntie"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="#c22f3f"/><path d="M8 40q42 34 84 0M5 56q45 38 90 0M16 24q34 26 68 0M24 86q-6-40 30-80M44 95q-2-44 32-78M64 93q0-34 24-56" stroke="#ff9aa4" stroke-width="4" fill="none" opacity=".75"/></svg></button>
