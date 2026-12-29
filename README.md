@@ -25,7 +25,7 @@ your voice -> web page -> Sprite (Node server, no dependencies)
 - **Asks when she mishears.** Unclear audio or odd sentences are held for you to correct, and nothing is saved until you do.
 - **Checks out loud.** "Did you mean you'll call your brother?" You can just answer yes or no.
 - **Knits what it was about.** A run becomes running shoes, a call becomes a phone. Break it and they turn up crooked in the neon.
-- **Five promises to a sweater.** The sixth starts a new one in new colours, and you can look back at them all.
+- **Six sweaters, all regrettable.** Five promises fill one. She names it, sews on a rosette, and starts a different design. You can look back at them all.
 - **Shows how she feels.** Seven moods, plus a hand to her ear while you talk and a finger in the air while she does.
 - **Lets you pick her voice.** Four Deepgram voices, with samples.
 - **Never lets a repeat slide.** Break the same promise twice, or reuse an excuse, and she knits AGAIN into the row. Three kept in a row earn gold stars.
@@ -52,6 +52,8 @@ See [SETUP.md](SETUP.md).
 ## Try it
 
 Open the page and press **Meet Auntie**. You get your own empty sweater straight away. **Watch her in action** plays a made-up week with fixed words, which is the quickest way to see everything she knits.
+
+![The six designs](docs/six-designs.png)
 
 ## Built with AI help
 

@@ -10,7 +10,7 @@ async function api(path, opts = {}) {
     .catch(() => { throw new Error("I can't reach Auntie. Check your connection, then try again."); });
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && path !== 'login') { const mine = now && !now.guest; showDoor(mine); if (!mine) $('meetError').textContent = 'I have lost your place, dear. Press Meet Auntie to begin again.'; }
-  if (!res.ok) throw new Error(data.error || 'Something went wrong. Try again.');
+  if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong. Try again.'), { heard: data.heard });
   return data;
 }
 const post = (path, data) => api(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data || {}) });
@@ -36,10 +36,11 @@ async function render(s) {
   $('day').textContent = nice(s.today);
   ribbon(s);
   pickSweater(s);
-  const one = s.sweaters.find(w => w.n === shown) || { counts: s.counts, ugliness: 0 }, { kept, broken, excuse, pending } = one.counts;
+  const one = s.sweaters.find(w => w.n === shown) || { counts: s.counts, ugliness: 0, title: '' }, { kept, broken, excuse, pending } = one.counts;
   const settled = kept + broken + excuse, ever = s.counts.kept + s.counts.broken + s.counts.excuse, left = 5 - settled - pending;
   document.querySelector('.tag').hidden = !settled; $('score').textContent = one.ugliness + '%';
-  $('verdict').textContent = settled ? verdict(one.ugliness) : pending ? 'Still on the needles.' : '';
+  $('design').textContent = s.designs[shown % s.designs.length];
+  $('verdict').textContent = one.title ? `“${one.title}”` : settled ? verdict(one.ugliness) : pending ? 'Still on the needles.' : '';
   const parts = [[kept, 'kept'], [broken, 'broken'], [excuse, 'postponed'], [pending, 'waiting']].filter(([n]) => n).map(([n, w]) => `${n} ${w}`);
   $('tally').textContent = parts.join(', ');
   // The three samples stay until a promise of yours has shown how it works.
@@ -53,13 +54,36 @@ async function render(s) {
   unread = s.messages.filter(m => m.unread); $('voicemail').hidden = !unread.length;
   $('voicemail').textContent = unread.length > 1 ? `Auntie left you ${unread.length} voicemails. Play the first` : 'Auntie left you a voicemail. Play it';
   document.title = (unread.length ? `(${unread.length}) ` : '') + 'Auntie Tinsel';
+  // Did that just finish a sweater? Only a change you made here counts, not a page load.
+  const last = done; done = new Set(s.sweaters.filter(w => w.done).map(w => w.n)); const fresh5 = last && !telling ? [...done].find(n => !last.has(n)) : undefined;
   await renderSweater(s);
+  if (fresh5 !== undefined) finale(s.sweaters.find(w => w.n === fresh5));
   renderPromises(s);                                    // after the sweater: each tag borrows its row's knitting
   layStrand();
   const at = s.sweaters.findIndex(w => w.n === shown), all = s.sweaters.length;
   $('shelf').hidden = all < 2; $('shelfText').textContent = `Sweater ${at + 1} of ${all}`;
   $('olderSweater').disabled = at < 1; $('newerSweater').disabled = at === all - 1;
 }
+// ---- The ceremony. Five promises, five outcomes, one name nobody asked for.
+let done = null;
+const WELL = [[0, 'Perfect. I do not trust it for one second.'], [1, 'You may wear this one in front of guests.'], [40, 'It is hideous, dear. I have never been prouder.'], [70, 'I shall be sitting at the other end of the table.'], [100, 'Marjorie has fainted.']];
+function finale(w) {
+  if (!w) return;
+  setTimeout(() => {
+    if (telling || document.querySelector('dialog[open]')) return;
+    $('finalePic').src = `/api/sweater.svg?n=${w.n}&v=${Date.now()}`; $('finaleDesign').textContent = `${w.design}, finished`; $('finaleTitle').textContent = w.title;
+    $('finaleScore').textContent = `${w.ugliness}% ugly`; $('finaleTally').textContent = `${w.counts.kept} kept, ${w.counts.broken} broken`; $('finaleSaid').textContent = `“${WELL.findLast(([n]) => w.ugliness >= n)[1]}”`;
+    $('finale').showModal(); $('finaleShare').focus(); sfx('streak');
+    if (calm.matches) return;
+    const colours = ['#d8344a', '#ffcf3f', '#5fdccd', '#ff93ab', '#5a4bd0', '#fffaf0'], box = $('finale').getBoundingClientRect();
+    for (let i = 0; i < 34; i++) {
+      const f = el('i', 'fluff'), size = 10 + (i * 7) % 16, a = i * 2.4, far = 150 + (i * 53) % 260; f.style.cssText = `width:${size}px;height:${size}px;left:${box.width / 2}px;top:38%;background:${colours[i % colours.length]}`;
+      $('finale').append(f);
+      f.animate([{ transform: 'translate(-50%,-50%) scale(.2)' }, { transform: `translate(${Math.cos(a) * far}px, ${Math.sin(a) * far * .8 - 60}px) scale(1)`, offset: .45, easing: 'ease-in' }, { transform: `translate(${Math.cos(a) * far * 1.15}px, ${box.height}px) rotate(200deg)`, opacity: 0 }], { duration: 1500 + (i * 90) % 900, easing: 'cubic-bezier(.1,.8,.3,1)', fill: 'both' }).onfinish = () => f.remove();
+    }
+  }, calm.matches ? 0 : 2700);                          // after the last row has been knitted
+}
+$('finaleClose').onclick = () => $('finale').close(); $('finaleShare').onclick = () => { $('finale').close(); $('save').click(); };
 // Five rows to a sweater. She shows the one that just changed, or the one she is
 // working on, until you ask for another.
 let shown = 0;
@@ -86,10 +110,10 @@ $('allSweaters').onclick = () => {
   const count = c => [[c.kept, 'kept'], [c.broken, 'broken'], [c.excuse, 'postponed'], [c.pending, 'waiting']].filter(([n]) => n).map(([n, w]) => `${n} ${w}`).join(', ');
   $('closetSum').textContent = `${all} sweaters, ${kept + broken + excuse + pending} promises: ${count(now.counts)}.`;
   $('closetList').replaceChildren(...now.sweaters.map((w, i) => {
-    const li = el('li'), b = el('button', 'quiet'), pic = el('img'), done = w.counts.kept + w.counts.broken + w.counts.excuse;
+    const li = el('li'), b = el('button', 'quiet'), pic = el('img'), settled = w.counts.kept + w.counts.broken + w.counts.excuse;
     const days = now.rows.filter(r => r.sweater === w.n).map(r => now.promises.find(p => p.id === r.promise)?.made || r.day).sort();
     pic.src = `/api/sweater.svg?n=${w.n}&v=${Date.now()}`; pic.alt = '';
-    b.append(pic, el('b', '', `Sweater ${i + 1}`), el('span', '', done ? `${w.ugliness}% ugly` : 'Just started'), el('span', '', count(w.counts)), el('span', '', days[0] === days.at(-1) ? nice(days[0]) : `${nice(days[0])} to ${nice(days.at(-1))}`));
+    b.append(pic, el('b', '', w.title || w.design), el('span', w.done ? 'done' : '', `Sweater ${i + 1}: ${w.title ? w.design : w.done ? 'finished' : 'on the needles'}`), el('span', '', settled ? `${w.ugliness}% ugly` : 'Just started'), el('span', '', count(w.counts)), el('span', '', days[0] === days.at(-1) ? nice(days[0]) : `${nice(days[0])} to ${nice(days.at(-1))}`));
     if (w.n === shown) b.setAttribute('aria-current', 'true');
     b.onclick = async () => { $('closet').close(); if (w.n !== shown) await swap(w.n, w.n > shown ? 1 : -1); $('hang').scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' }); };
     li.append(b); return li;
@@ -181,7 +205,8 @@ async function renderSweater(s) {
   if (!was) return;
   const changed = s.rows.filter(r => was.looks.get(r.id) !== look(r) && next.rows.has(r.id));
   if (!changed.length) return;
-  if (!telling || !narrow.matches) $('sweater').querySelector(`[data-open="${changed.at(-1).id}"]`)?.scrollIntoView({ block: narrow.matches ? 'center' : 'nearest', behavior: calm.matches ? 'auto' : 'smooth' });
+  if (!narrow.matches) scrollTo({ top: 0, behavior: calm.matches ? 'auto' : 'smooth' });      // her face and the whole sweater, together
+  else if (!telling) $('sweater').querySelector(`[data-open="${changed.at(-1).id}"]`)?.scrollIntoView({ block: narrow.matches ? 'center' : 'nearest', behavior: calm.matches ? 'auto' : 'smooth' });
   if (!calm.matches) changed.slice(-4).forEach((r, i) => knit(r, was.rows.get(r.id) ?? (was.sweater === shown ? was.at[r.slot] : '') ?? '', i * 350));
 }
 
@@ -426,7 +451,7 @@ async function turn(fn, label = 'Auntie is thinking...', quiet = false) {
     if (r?.state) await render(r.state);
     if (!r?.message || r.stats) { unwait(); }
     return r;
-  } catch (e) { $('error').textContent = e.message; unwait(); }
+  } catch (e) { $('error').textContent = e.message; if (e.heard && !$('text').value) $('text').value = e.heard; unwait(); }   // what you said out loud is not lost
   finally { busy = false; $('talkLabel').textContent = 'Tap to talk'; $('room').classList.remove('working'); $('room').removeAttribute('aria-busy'); if (!reveal) $('auntie').classList.remove('thinking'); document.querySelectorAll('#room button').forEach(b => { b.disabled = false; }); }
 }
 
@@ -511,7 +536,7 @@ function ribbon(s) {
   $('ribbonEnd').textContent = telling ? telling.over ? 'Your turn' : 'Leave' : s.practice ? 'Back to my real one' : 'Back to today';
   $('ribbonEnd').onclick = telling ? endStory : () => turn(async () => ({ state: await (s.practice ? practise(false) : post('today')) }), 'Just a moment, dear.', true).then(settle);
 }
-async function practise(on) { drawn = null; scraps.clear(); lastSaid = null; finishedShown = FEW; return post('practice', { on }); }
+async function practise(on) { drawn = null; done = null; scraps.clear(); lastSaid = null; finishedShown = FEW; return post('practice', { on }); }
 const settle = () => { const last = now.messages.filter(m => m.role === 'auntie' && !m.unread).at(-1); showChanges(); $('heard').textContent = ''; $('misheard').hidden = true; last ? show(last) : hello(); };
 $('practise').onclick = () => turn(async () => ({ state: await practise(true) }), 'Fetching a spare sweater...', true).then(() => { settle(); scrollTo(0, 0); });
 
@@ -523,7 +548,7 @@ async function tellStory(from = 0) {
   const me = telling = { label: 'How it works', over: false, home: !$('room').hidden, back: scrollY, next: () => {} };
   const nap = ms => new Promise(ok => { const t = setTimeout(ok, ms); me.next = () => { clearTimeout(t); ok(); }; });
   document.body.classList.add('story'); $('drawer').open = false; $('chat').inert = $('ledger').inert = $('wardrobe').inert = true;
-  now = null; drawn = null; showChanges(); $('heard').textContent = ''; $('error').textContent = ''; $('confirm').hidden = true; $('misheard').hidden = true;
+  now = null; drawn = null; done = null; showChanges(); $('heard').textContent = ''; $('error').textContent = ''; $('confirm').hidden = true; $('misheard').hidden = true;
   show({ mood: 'cheerful', text: '' }); await render(from ? tale.steps[from - 1].state : tale.first); scrollTo(0, 0); $('ribbonNext').focus({ preventScroll: true });
   for (const [i, s] of tale.steps.entries()) {
     if (telling !== me) return; if (i < from) continue;
@@ -539,7 +564,7 @@ async function tellStory(from = 0) {
 $('ribbonNext').onclick = () => { hush(); telling?.next(); };
 async function endStory() {
   const home = telling?.home, back = telling?.back || 0; telling = null; hush(); document.body.classList.remove('story');
-  $('chat').inert = $('ledger').inert = $('wardrobe').inert = false; $('ribbon').hidden = true; now = drawn = null; lastSaid = null; showChanges(); $('heard').textContent = '';
+  $('chat').inert = $('ledger').inert = $('wardrobe').inert = false; $('ribbon').hidden = true; now = drawn = done = null; lastSaid = null; showChanges(); $('heard').textContent = '';
   if (home) return start(); showDoor(); scrollTo(0, back);
 }
 $('watch').onclick = $('replayStory').onclick = () => tellStory();
@@ -614,15 +639,15 @@ $('save').onclick = async () => {
     x.fillStyle = '#ffffffcc'; for (let i = 0; i < 70; i++) { x.beginPath(); x.arc((i * 397) % 1080, (i * 613) % 1350, 3 + i % 6, 0, 7); x.fill(); }
     const write = (t, y, font, color) => { x.font = font; x.fillStyle = color; x.textAlign = 'center'; x.fillText(t, 540, y, 980); };
     const big = '"Bagel Fat One",Georgia,serif', small = '"Atkinson Hyperlegible",Verdana,sans-serif';
-    write('Knitted by Auntie Tinsel', 116, `78px ${big}`, '#b3263a');
-    const k = Math.min(1060 / w, 800 / h); x.drawImage(img, 540 - w * k / 2, 150 + (800 - h * k) / 2, w * k, h * k);
+    write('Knitted by Auntie Tinsel', 100, `74px ${big}`, '#b3263a'); write(s.design, 150, `700 36px ${small}`, '#1c1440');
+    const k = Math.min(1060 / w, 790 / h); x.drawImage(img, 540 - w * k / 2, 168 + (790 - h * k) / 2, w * k, h * k);
     x.drawImage(await portrait(), 40, 962, 370, 347);
     x.fillStyle = '#f8edd8'; x.beginPath(); x.roundRect(430, 990, 600, 290, 32); x.fill(); x.beginPath(); x.moveTo(432, 1110); x.lineTo(396, 1135); x.lineTo(432, 1160); x.fill();
     x.strokeStyle = '#1c1440'; x.lineWidth = 5; x.lineJoin = 'round'; x.beginPath(); x.roundRect(430, 990, 600, 290, 32); x.stroke();
     const { kept, broken, excuse } = s.counts;
-    const said = (t, y, font, color) => { x.font = font; x.fillStyle = color; x.textAlign = 'center'; x.fillText(t, 730, y, 550); }, done = kept + broken + excuse;
-    said(done ? `${s.ugliness}% ugly` : 'Barely begun', 1100, `92px ${big}`, '#b3263a');
-    said(done ? verdict(s.ugliness) : 'Auntie is watching.', 1172, `700 38px ${small}`, '#2b1d1a');
+    const said = (t, y, font, color) => { x.font = font; x.fillStyle = color; x.textAlign = 'center'; x.fillText(t, 730, y, 550); }, settled = kept + broken + excuse;
+    said(settled ? `${s.ugliness}% ugly` : 'Barely begun', 1100, `92px ${big}`, '#b3263a');
+    said(s.title ? `“${s.title}”` : settled ? verdict(s.ugliness) : 'Auntie is watching.', 1172, `700 38px ${small}`, '#2b1d1a');
     said([[kept, 'kept'], [broken, 'broken'], [excuse, 'postponed']].filter(([n]) => n).map(([n, w]) => `${n} ${w}`).join(', ') || 'First row on the needles', 1230, `34px ${small}`, '#2b1d1a');
     const pic = await new Promise(ok => c.toBlob(ok, 'image/png')), url = URL.createObjectURL(pic), file = new File([pic], 'my-tinsel-sweater.png', { type: 'image/png' });
     $('cardPic').src = url; $('cardSave').href = url; $('cardShare').hidden = !navigator.canShare?.({ files: [file] });

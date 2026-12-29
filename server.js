@@ -8,6 +8,7 @@ import { Store, clean } from './lib/store.js';
 import { hear, nag, toast, remark, plainly, tender, QUICK } from './lib/auntie.js';
 import { gzipSync } from 'node:zlib';
 import { story, LINES } from './lib/story.js';
+import { DESIGNS } from './lib/designs.js';
 import { listen, speak, pieces, key, VOICES, SAMPLE, HEARING } from './lib/voice.js';
 import { sweater, scrap, ugliness, tally, wardrobe } from './lib/sweater.js';
 
@@ -19,9 +20,12 @@ const FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['ap
   '/bagel.woff2': ['bagel.woff2', 'font/woff2'], '/atkinson-400.woff2': ['atkinson-400.woff2', 'font/woff2'], '/atkinson-700.woff2': ['atkinson-700.woff2', 'font/woff2'] };
 const PAGE = Object.fromEntries(Object.entries(FILES).map(([url, [f, type]]) => [url, [fs.readFileSync(path.join(PUBLIC, f)), type]]));
 // A made-up sweater for the front door and the first-visit samples. Nobody's promises.
+// Six more, one for each design, for the rail on the landing page. All invented.
+const MIX = ['kept', 'broken', 'kept', 'excuse', 'kept', 'broken', 'kept'], THINGS = ['call my brother', 'go for a run', 'read a book', 'go to the gym', 'study maths', 'cook dinner', 'walk the dog', 'wrap the gifts', 'go to bed early', 'clean my room'];
+DESIGNS.forEach((d, n) => { PAGE[`/design-${n}.svg`] = [sweater(Array.from({ length: 5 }, (_, i) => ({ id: `d${n}${i}`, slot: i, sweater: n, kind: MIX[(n * 2 + i) % 7], text: THINGS[(n * 3 + i) % 10], seed: n * 977 + i * 131 + 3, note: '', day: '2026-12-25', slips: 0, again: n % 2 && i === 4 ? 1 : 0 }))), 'image/svg+xml']; });
 PAGE['/sample.svg'] = [sweater([['kept', 'call my brother', 5], ['broken', 'go for a run', 24], ['excuse', 'read a book', 3], ['broken', 'go for a run', 8, 1], ['pending', 'wrap the gifts', 2]].map(([kind, text, seed, again = 0], i) => ({ id: `s${i}`, kind, text, seed, again, note: '', day: '2026-12-25', slips: kind === 'excuse' ? 2 : 0 }))), 'image/svg+xml'];
 export const BUILD = crypto.createHash('sha256').update(['server.js', ...['lib', 'public'].flatMap(d => fs.readdirSync(path.join(ROOT, d)).sort().map(f => path.join(d, f)))].map(f => fs.readFileSync(path.join(ROOT, f))).join('\0')).digest('hex').slice(0, 10);
-class Oops extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+class Oops extends Error { constructor(status, msg, heard) { super(msg); this.status = status; this.heard = heard; } }
 
 export function createServer(cfg) {
   if (!cfg.passcode) throw new Error('No passcode set. Run setup.sh, or set PASSCODE.');
@@ -34,7 +38,7 @@ export function createServer(cfg) {
   const cookie = (req, name) => (req.headers.cookie || '').split(/;\s*/).find(c => c.startsWith(name + '='))?.slice(name.length + 1) || '';
   const audio = new Map();                         // voice and words -> mp3
   const voiceOf = s => VOICES.some(v => v.id === s.voice) ? s.voice : cfg.voice;
-  const view = st => { const s = st.read(); return { build: BUILD, today: st.today(s), promises: s.promises, facts: s.facts, messages: s.messages.slice(-40), rows: s.rows.toSorted((a, b) => a.sweater - b.sweater || a.slot - b.slot), ugliness: ugliness(s.rows), counts: tally(s.rows), sweaters: wardrobe(s.rows).map(({ n, counts, ugliness }) => ({ n, counts, ugliness })) }; };
+  const view = st => { const s = st.read(); return { build: BUILD, today: st.today(s), promises: s.promises, facts: s.facts, messages: s.messages.slice(-40), rows: s.rows.toSorted((a, b) => a.sweater - b.sweater || a.slot - b.slot), ugliness: ugliness(s.rows), counts: tally(s.rows), sweaters: wardrobe(s.rows).map(({ rows, ...w }) => w), designs: DESIGNS.map(d => d.name) }; };
   // Keeps the recording, or the one in progress, so asking twice costs once.
   const record = (text, voice, file) => {
     const key = `${voice}:${text}`;
@@ -103,22 +107,30 @@ export function createServer(cfg) {
       const was = store.read(), changes = store.apply([action]).filter(c => ['kept', 'broken', 'postponed'].includes(c.type));
       if (!changes.length) return null;
       held = null; const said = store.say('you', text), kind = changes[0].type, n = crypto.randomInt(QUICK[kind].length);
-      before = { was, last: said.id }; owed = { ...changes[0], turn: said.id, gasp: QUICK[kind][n] };
-      return { changes, heard: text, react: said.id, quick: { id: `quick-${kind}-${n}`, text: QUICK[kind][n], mood: { kept: 'proud', broken: 'scandalized', postponed: 'suspicious' }[kind] }, state: state() };
+      before = { was, last: said.id }; const soft = tender(changes[0].text); owed = { ...changes[0], turn: said.id, gasp: soft ? '' : QUICK[kind][n] };
+      store.comment(changes, soft ? 'Thank you for telling me, dear.' : QUICK[kind][n]);   // until her longer remark arrives
+      return { changes, heard: text, react: said.id, quick: soft ? null : { id: `quick-${kind}-${n}`, text: QUICK[kind][n], mood: { kept: 'proud', broken: 'scandalized', postponed: 'suspicious' }[kind] }, state: state() };
     };
     const certain = (text, act) => {
-      if (tender(text)) return null;
       if (act && typeof act === 'object') {
-        const excuse = clean(act.excuse, 200);
+        const excuse = clean(act.excuse, 200), p = store.read().promises.find(p => p.id === act.id);
+        // A second tap, a retry or another tab. It is settled, and must never spill onto another promise.
+        if (!p || p.status !== 'open') return { changes: [], heard: text, message: store.say('auntie', p ? `I have already knitted that one, dear. It says ${p.status}.` : 'That one is no longer on my list, dear.', { mood: 'gentle' }), state: state() };
+        if (tender(excuse)) return null;                 // a sad reason is never met with neon yarn
         const done = settle(text, act.outcome === 'later' ? { type: 'reschedule', id: act.id, due: act.due, excuse } : { type: 'resolve', id: act.id, outcome: act.outcome, excuse });
         if (done) return done;
       }
+      if (tender(text)) return null;
       const fact = plainly(text, store.read().promises);
       return fact && settle(text, { type: 'resolve', ...fact });
     };
     const converse = async (text, heard) => {
       held = null;
-      const was = store.read(), out = await hear(cfg, store, text, heard);
+      const was = store.read();
+      const out = await hear(cfg, store, text, heard).catch(e => {
+        console.error(new Date().toISOString(), e.message);
+        throw new Oops(502, 'I dropped a stitch, dear, so nothing is written down yet. Your words are still in the box. Try again in a moment.', text);
+      });
       if (out.unclear) return check(out.guess || text, out.message, heard?.doubts, heard);
       before = { was, last: out.message.id }; warm(out.message);
       return { ...out, heard: text, state: state() };
@@ -168,7 +180,7 @@ export function createServer(cfg) {
         const b = before; before = null;
         if (!b) throw new Oops(409, 'There is nothing to take back.');
         // Something newer has happened, such as a scheduled voicemail. Do not wipe it.
-        const ok = store.update(s => { if (s.messages.at(-1)?.id !== b.last) return false; Object.assign(s, b.was, { usage: s.usage }); return true; });
+        const ok = store.update(s => { if (s.messages.at(-1)?.id !== b.last) return false; for (const k of ['promises', 'rows', 'facts', 'messages']) s[k] = b.was[k]; return true; });
         if (!ok) throw new Oops(409, 'Too late to take that back, dear. Just tell me what I got wrong.');
         return { state: state() };
       }),
@@ -305,7 +317,7 @@ export function createServer(cfg) {
     } catch (e) {
       if (!e.status && !(e instanceof SyntaxError)) console.error(new Date().toISOString(), e.message);
       const status = e.status || (e instanceof SyntaxError ? 400 : 502);
-      if (!res.headersSent) json(res, status, { error: e.status ? e.message : status === 400 ? 'Bad request' : 'Auntie dropped a stitch. Check the server log, then try again.' });
+      if (!res.headersSent) json(res, status, { error: e.status ? e.message : status === 400 ? 'Bad request' : 'I dropped a stitch, dear. Try again in a moment.', ...(e.heard && { heard: e.heard }) });
     }
   });
 }
