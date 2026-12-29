@@ -24,13 +24,13 @@ input{font:inherit;min-width:0;flex:1;min-height:48px;border:0;border-radius:14p
 /* The room */
 main{position:relative;display:grid;grid-template:"chat sweater" auto "chat ledger" 1fr/minmax(360px,460px) minmax(0,1fr);gap:22px 48px;max-width:1320px;margin:auto;padding:24px 28px 48px}
 main>section{position:relative;z-index:1;min-width:0}#chat{grid-area:chat;align-self:start;position:sticky;top:20px}#wardrobe{grid-area:sweater;text-align:center}#ledger{grid-area:ledger}
-header{display:flex;justify-content:space-between;align-items:center;gap:12px}#day{text-align:right}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px}header>div{display:flex;align-items:center;gap:12px}#day{text-align:right}#day{white-space:nowrap}#sound{width:46px;padding:8px;background:none;box-shadow:none;border-radius:50%}#sound svg{width:30px}#sound .off{display:none}#sound[aria-pressed=false] .off{display:block}
 #strand{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;overflow:visible}#strand path{fill:none;stroke-linecap:round}.wool{stroke:#c22f3f;stroke-width:8}.twist{stroke:#ff9aa4;stroke-width:3;stroke-dasharray:3 9;opacity:.8}
 .working .twist{animation:feed .5s linear infinite;stroke:#fff3c4;opacity:1}
 #auntie{display:grid;grid-template-columns:215px minmax(0,1fr);align-items:center;margin-top:16px}.portrait{width:100%;display:block}
 #bubble{position:relative;background:var(--cream);color:var(--ink);border-radius:22px;padding:18px 20px;margin-left:6px;min-height:92px;display:grid;align-items:center;box-shadow:inset 0 0 0 5px var(--cream),inset 0 0 0 6px #b3263a66}
 #bubble:before{content:"";position:absolute;left:-17px;top:calc(50% - 13px);border:13px solid transparent;border-right-color:var(--cream);border-left:6px solid transparent}
-#caption{font-size:1.14rem;line-height:1.38;font-weight:700;overflow-wrap:anywhere}#caption.pending{font-weight:400;color:#6a4a40}
+#caption{font-size:1.14rem;line-height:1.38;font-weight:700;overflow-wrap:anywhere}#again{min-height:44px;justify-self:start;margin:4px 0 -8px;padding:4px 0;background:none;box-shadow:none;color:var(--berry);font-size:.95rem;text-decoration:underline;text-underline-offset:4px;border-radius:6px}#cancel{display:flex;margin:0 auto;min-height:48px}#caption.pending{font-weight:400;color:#6a4a40}
 #voicemail{width:100%;margin-top:14px;background:var(--gold);color:var(--ink);--patch:var(--gold);animation:ring .5s 6 alternate}
 #notes:not(:empty){margin-top:12px}#heardrow{display:flex;justify-content:space-between;align-items:center;gap:10px}#heard{overflow-wrap:anywhere}#misheard{flex:none;font-size:.9rem;padding:8px 14px;min-height:44px}#confirm{display:flex;gap:10px;margin-top:10px}
 #changes li{color:#dff3d0;font-weight:700;margin-top:6px;overflow-wrap:anywhere}#changes .bad{color:#ffc2c2}#changes .slip{color:#f3dcae}
@@ -41,10 +41,10 @@ header{display:flex;justify-content:space-between;align-items:center;gap:12px}#d
 #dock{position:fixed;right:16px;bottom:16px;z-index:3;width:76px;height:76px;padding:0;border-radius:50%;background:none;box-shadow:0 0 0 5px var(--cream)}#dock svg{width:76px}#dock.live svg{animation:roll 1.4s linear infinite}#dock.live{box-shadow:0 0 0 7px var(--gold)}
 
 /* Auntie's face */
-.mouth{display:none}.smile{display:block}[data-mood=suspicious] .smile,[data-mood=scandalized] .smile{display:none}[data-mood=suspicious] .frown,[data-mood=scandalized] .frown{display:block}
+.mouth,.lids{display:none}.smile{display:block}[data-mood=smug] .smile{display:none}[data-mood=smug] .smirk,[data-mood=smug] .lids,[data-mood=disappointed] .lids,[data-mood=disappointed] .frown{display:block}[data-mood=disappointed] .smile{display:none}[data-mood=smug] .br{transform:translateY(-8px)}[data-mood=disappointed] .head{transform:rotate(3deg) translateY(8px);transform-origin:130px 190px}[data-mood=suspicious] .smile,[data-mood=scandalized] .smile{display:none}[data-mood=suspicious] .frown,[data-mood=scandalized] .frown{display:block}
 [data-mood=suspicious] .bl{transform:translateY(-8px)}[data-mood=suspicious] .head{transform:rotate(-4deg);transform-origin:130px 190px}[data-mood=scandalized] .brows{transform:translateY(-12px)}[data-mood=scandalized] .eyes circle{r:8px}[data-mood=gentle] .head{transform:rotate(4deg);transform-origin:130px 190px}
 .head{transition:transform .3s}.react[data-mood=proud] .body{animation:cheer .38s 3 alternate}.react[data-mood=scandalized] .head{animation:gasp .1s 6 alternate}
-.talking .smile,.talking .frown{display:none!important}.talking .talk{display:block;animation:talk .22s infinite alternate;transform-origin:130px 170px}.thinking .needles{animation:knit .3s infinite alternate}
+.talking .smile,.talking .frown,.talking .smirk{display:none!important}.talking .talk{display:block;animation:talk .22s infinite alternate;transform-origin:130px 170px}.thinking .needles{animation:knit .3s infinite alternate}
 
 /* The sweater */
 #hang{position:relative;max-width:660px;margin:0 auto}#sweater svg{display:block;width:100%;height:auto}#sweater.horror svg{animation:horror .12s 7 alternate}
@@ -66,7 +66,7 @@ dialog{border:0;border-radius:22px;background:var(--cream);color:var(--ink);padd
 #storySwatch{margin:-26px -26px 20px}#storySwatch svg{display:block;width:100%;background:#4a1a1f}#storyTitle:first-letter{text-transform:uppercase}#storyStatus{font-weight:700;margin:4px 0 14px}
 dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0}dt{font-weight:700}dd{margin:0;overflow-wrap:anywhere}blockquote{margin:16px 0 0;font-size:1.1rem;font-weight:700;padding:14px 18px;background:#fffaf0;border-radius:4px 18px 18px 18px}
 #speechStats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0}#speechStats svg{display:block;width:100%;border-radius:6px}#speechStats b{font:400 1.7rem/1.4 var(--display);color:var(--berry);margin-right:6px}#speechText{font-size:1.1rem}#speechDates{margin-top:4px}
-#voiceList{margin:12px 0}#voiceList li{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:2px dashed #dcc9a3}#voiceList span{flex:1}#voiceList b{display:block}
+#wrong{margin-top:14px}#logList{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:10px}#logList li{max-width:86%;padding:10px 14px;border-radius:16px;overflow-wrap:anywhere}#logList .auntie{background:#fffaf0;border-top-left-radius:3px}#logList .you{justify-self:end;background:var(--pine);color:var(--cream);border-top-right-radius:3px}#logList .date{justify-self:center;max-width:none;padding:6px 0 0;font-weight:700}#logList small{display:block;font-size:.88rem;font-weight:700}#voiceList{margin:12px 0}#voiceList li{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:2px dashed #dcc9a3}#voiceList span{flex:1}#voiceList b{display:block}
 
 .pop{transform-box:fill-box;transform-origin:center;animation:pop .45s cubic-bezier(.3,1.8,.5,1) both}.spool{transform-box:fill-box;transform-origin:top;animation:spool .7s ease-out both}.spark{transform-box:fill-box;transform-origin:center;animation:spark .9s ease-out both}.shine{animation:shine .9s ease-in-out both}
 @keyframes feed{to{stroke-dashoffset:-24}}@keyframes cheer{to{transform:translate(30px,28px)}}@keyframes gasp{to{transform:rotate(3deg) translateY(-3px)}}

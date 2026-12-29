@@ -52,8 +52,8 @@ Round 1: no visible row for a new promise, double rows after postponing, double 
 
 | Suite | Result |
 | --- | --- |
-| Automated (`npm test`) | 34 of 34 passed |
-| Browser, Chromium, desktop and phone size | 68 of 68 passed |
+| Automated (`npm test`) | 36 of 36 passed |
+| Browser, Chromium, desktop and phone size | 81 of 81 passed |
 | Setup with stand-in tools and an old server still running | Passed, waited for the new version |
 | Interruption test with the fix removed | Failed, as it should |
 
@@ -115,7 +115,7 @@ Reported on the live app: her words appeared, then she spoke after a pause. Repl
 
 ## Design
 
-The interface was reviewed and reworked on the `design-polish` and `older-promises` branches. See `docs/UX-REPORT.md` for the audit, changes, screenshots and tests.
+The interface was reviewed and reworked on the `design-polish`, `older-promises` and `character-polish` branches. See `docs/UX-REPORT.md` for the audit, changes, screenshots and tests.
 
 ## Still open
 

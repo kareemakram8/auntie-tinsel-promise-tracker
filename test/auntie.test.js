@@ -249,7 +249,7 @@ test('small words do not trigger a question, important ones do', async () => {
 });
 test('agent check script runs every scenario', async () => {
   const { run } = await import('../agent-check.js'), b = await brain([say('Hello dear')]); const lines = [];
-  try { const r = await run(cfg({ openrouterBase: b.base }), l => lines.push(l)); assert.equal(r.n, 21); assert.ok(r.passed < r.n); assert.ok(lines.every(l => !/is not a function|not defined/.test(l)), lines.join('\n')); } finally { b.close(); }
+  try { const r = await run(cfg({ openrouterBase: b.base }), l => lines.push(l)); assert.equal(r.n, 23); assert.ok(r.passed < r.n); assert.ok(lines.every(l => !/is not a function|not defined/.test(l)), lines.join('\n')); } finally { b.close(); }
 });
 test('a promise heard by voice is always said back', async () => {
   const b = await brain([say('Lovely, dear.', [{ type: 'add_promise', text: 'call my mother', due: '' }])]), c = cfg({ openrouterBase: b.base });
@@ -327,3 +327,17 @@ test('old rows can be fetched alone, only by you', () => live({ mock: true }, as
   const r = await fetch(u + '/api/scrap/' + id, { headers: h }), j = await r.json(); assert.ok(j.band.startsWith('<path') && !(j.band + j.bits).includes('<b>'));
   assert.equal((await fetch(u + '/api/scrap/nope', { headers: h })).status, 404); assert.equal((await fetch(u + '/api/scrap/' + id)).status, 401);
 }));
+test('repeats and streaks are knitted in', async () => {
+  const { sameExcuse } = await import('../lib/store.js');
+  assert.ok(sameExcuse('It was too windy again.', 'too windy')); assert.ok(!sameExcuse('too windy', 'too tired')); assert.ok(!sameExcuse('windy', 'my brother was asleep on the windy sofa')); assert.ok(!sameExcuse('no excuse given', 'no excuse given'));
+  const st = new Store(dir(), 'UTC'), go = (text, outcome, excuse) => { st.apply([{ type: 'add_promise', text }]); return st.apply([{ type: 'resolve', id: st.read().promises.at(-1).id, outcome, excuse }])[0]; };
+  assert.equal(go('run', 'broken', 'too windy').again, false); assert.equal(go('Run!', 'broken', '').again, true); assert.equal(go('read', 'broken', 'It was too windy').again, true); assert.equal(go('cook', 'broken', 'no eggs').again, false);
+  assert.deepEqual([go('a1', 'kept'), go('a2', 'kept'), go('a3', 'kept')].map(x => x.streak), [1, 2, 3]); go('b', 'broken', 'cat'); assert.equal(go('a4', 'kept').streak, 1);
+  const rows = st.read().rows, svg = sweater(rows); assert.ok(rows[1].again && rows[6].streak === 3); assert.equal(svg.split('#ffcf3f').length > 3, true);
+  assert.notEqual(sweater([rows[1]]), sweater([{ ...rows[1], again: false }]));
+  // a promise broken after it was already postponed today with the same excuse is not a repeat of itself
+  const s2 = new Store(dir(), 'UTC'); s2.apply([{ type: 'add_promise', text: 'swim' }]); const id = s2.read().promises[0].id; s2.apply([{ type: 'reschedule', id, due: day(s2, 1), excuse: 'cold' }]); assert.equal(s2.apply([{ type: 'resolve', id, outcome: 'broken', excuse: 'cold' }])[0].again, false);
+});
+test('she is told the coming days, and has seven moods', async () => {
+  const st = new Store(dir(), 'UTC'); assert.match(context(st), new RegExp(`tomorrow, \\w+ ${day(st, 1)}`)); assert.equal(parse('{"reply":"I knew it.","mood":"smug"}').mood, 'smug');
+});

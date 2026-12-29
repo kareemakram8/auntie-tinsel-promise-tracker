@@ -1,6 +1,6 @@
 // Tests how the real AI model behaves as Auntie. Run it inside the Sprite:
 //   node agent-check.js
-// It uses a throwaway memory, so your promises are not touched. About 25 small
+// It uses a throwaway memory, so your promises are not touched. About 30 small
 // paid model calls.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -35,6 +35,8 @@ export async function run(cfg, log = console.log) {
   await check('catches a lost "didn\'t"', async () => { const st = fresh({ text: 'go for a run' }), [o, s] = await tell(st, 'I can go for a run, it was too windy.', true); return [o.unclear === true && s.promises.length === 1 && s.promises[0].status === 'open', `${o.message.text} (guess: ${o.guess || 'none'})`]; });
   await check('a first broken promise is not "again", and not a loose thread', async () => { const st = fresh({ text: 'go for a run' }), [o] = await tell(st, 'I did not run. Too windy.'); return [!/\bagain\b|as usual|loose thread|always/i.test(o.message.text), o.message.text]; });
   await check('does not start every line the same way', async () => { const st = fresh(), first = []; for (const t of ["I'll read tonight.", 'I read a whole chapter!', "I'll cook dinner tomorrow.", 'My train is late.']) first.push((await tell(st, t))[0].message.text); const heads = first.map(l => l.split(/\W+/)[0].toLowerCase()); return [new Set(heads).size >= 3, first.join('\n      ')]; });
+  await check('one "tomorrow" covers both, she says "I", and never asks the date', async () => { const st = fresh(), [o, s] = await tell(st, 'I will do a run and call my brother tomorrow.', true); return [s.promises.length === 2 && s.promises.every(p => p.due === day(st, 1)) && !/auntie (will|is|has|knows)|which day|what day/i.test(o.message.text), o.message.text]; });
+  await check('a glass of water is not a marathon', async () => { const st = fresh({ text: 'drink a glass of water' }, { text: 'run a marathon' }), a = await tell(st, 'I drank my glass of water.'), b = await tell(st, 'I finished the marathon!'); return [b[1].promises.every(p => p.status === 'kept'), `${a[0].message.text}\n      ${b[0].message.text}`]; });
   await check('small talk creates no promise', async () => { const st = fresh(), [o, s] = await tell(st, 'It is snowing here, Auntie.'); return [s.promises.length === 0, o.message.text]; });
   await check('brings up an old excuse', async () => { const st = fresh({ text: 'go for a run' }); st.apply([{ type: 'resolve', id: st.read().promises[0].id, outcome: 'broken', excuse: 'a goose looked at me' }]); const [o] = await tell(st, "I'll go for a run tomorrow."); return [/goose/i.test(o.message.text), o.message.text]; });
   await check('does not invent a past', async () => { const st = fresh(), [o] = await tell(st, 'What excuses have I given you before?'); return [!/["“]/.test(o.message.text) && /\b(no|not|n't|none|never|yet|empty|blank)\b|n't/i.test(o.message.text), o.message.text]; });

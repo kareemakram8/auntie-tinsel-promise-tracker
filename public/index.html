@@ -24,7 +24,7 @@
         <g class="eyes" fill="#2b1d1a"><circle cx="106" cy="133" r="5"/><circle cx="154" cy="133" r="5"/></g>
         <g fill="none" stroke="#a11d63" stroke-width="5"><path d="M84 122q24-12 42 4 2 24-20 26-22-2-22-30zM176 122q-24-12-42 4-2 24 20 26 22-2 22-30z" fill="#ffffff44"/><path d="M126 128q4-4 8 0"/></g>
         <path d="M126 146q-6 12 6 11" stroke="#cf9878" stroke-width="4" fill="none" stroke-linecap="round"/>
-        <path class="mouth smile" d="M112 166q18 16 36 0" stroke="#a5233a" stroke-width="6" fill="none" stroke-linecap="round"/>
+        <path class="mouth smile" d="M112 166q18 16 36 0" stroke="#a5233a" stroke-width="6" fill="none" stroke-linecap="round"/><path class="mouth smirk" d="M114 170q18 6 34 -10" stroke="#a5233a" stroke-width="6" fill="none" stroke-linecap="round"/><g class="lids" fill="#f3c9a8"><path d="M94 122h24v9h-24zM142 122h24v9h-24z"/></g>
         <path class="mouth frown" d="M114 173q16-12 32 0" stroke="#a5233a" stroke-width="6" fill="none" stroke-linecap="round"/>
         <ellipse class="mouth talk" cx="130" cy="170" rx="11" ry="8" fill="#7a1427"/>
         <g fill="#d8344a"><circle cx="70" cy="164" r="10"/><circle cx="190" cy="164" r="10"/></g><g fill="#d9a441"><rect x="66" y="149" width="8" height="7" rx="2"/><rect x="186" y="149" width="8" height="7" rx="2"/></g></g>
@@ -46,7 +46,7 @@
 <main id="room" hidden>
   <svg id="strand" aria-hidden="true"><path class="wool"/><path class="twist"/></svg>
   <section id="chat" aria-label="Talk to Auntie">
-    <header><h1>Auntie Tinsel</h1><p id="day"></p></header>
+    <header><h1>Auntie Tinsel</h1><div><p id="day"></p><button id="sound"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 5q8 1 8 10v6l3 4H5l3-4v-6q0-9 8-10z" fill="#e0ab4a"/><circle cx="16" cy="27" r="3" fill="#e0ab4a"/><path class="off" d="M4 4l24 24" stroke="#f8edd8" stroke-width="3.5" stroke-linecap="round"/></svg></button></div></header>
     <button id="voicemail" hidden></button>
     <div id="auntie" data-mood="cheerful">
       <svg class="portrait" viewBox="0 0 320 300" role="img" aria-label="Auntie Tinsel in her armchair, knitting">
@@ -64,7 +64,7 @@
         <g class="eyes" fill="#2b1d1a"><circle cx="106" cy="133" r="5"/><circle cx="154" cy="133" r="5"/></g>
         <g fill="none" stroke="#a11d63" stroke-width="5"><path d="M84 122q24-12 42 4 2 24-20 26-22-2-22-30zM176 122q-24-12-42 4-2 24 20 26 22-2 22-30z" fill="#ffffff44"/><path d="M126 128q4-4 8 0"/></g>
         <path d="M126 146q-6 12 6 11" stroke="#cf9878" stroke-width="4" fill="none" stroke-linecap="round"/>
-        <path class="mouth smile" d="M112 166q18 16 36 0" stroke="#a5233a" stroke-width="6" fill="none" stroke-linecap="round"/>
+        <path class="mouth smile" d="M112 166q18 16 36 0" stroke="#a5233a" stroke-width="6" fill="none" stroke-linecap="round"/><path class="mouth smirk" d="M114 170q18 6 34 -10" stroke="#a5233a" stroke-width="6" fill="none" stroke-linecap="round"/><g class="lids" fill="#f3c9a8"><path d="M94 122h24v9h-24zM142 122h24v9h-24z"/></g>
         <path class="mouth frown" d="M114 173q16-12 32 0" stroke="#a5233a" stroke-width="6" fill="none" stroke-linecap="round"/>
         <ellipse class="mouth talk" cx="130" cy="170" rx="11" ry="8" fill="#7a1427"/>
         <g fill="#d8344a"><circle cx="70" cy="164" r="10"/><circle cx="190" cy="164" r="10"/></g><g fill="#d9a441"><rect x="66" y="149" width="8" height="7" rx="2"/><rect x="186" y="149" width="8" height="7" rx="2"/></g></g>
@@ -72,7 +72,7 @@
         </g>
         <path d="M20 300v-72q0-26 25-26t25 26v72zM250 300v-72q0-26 25-26t25 26v72z" fill="#aa2c3d"/>
       </svg>
-      <div id="bubble"><p id="caption" aria-live="polite"></p></div>
+      <div id="bubble"><p id="caption" aria-live="polite"></p><button id="again" hidden>Say that again</button></div>
     </div>
     <div id="notes">
       <div id="heardrow"><p id="heard"></p><button id="misheard" class="quiet" hidden>That's not what I said</button></div>
@@ -81,6 +81,7 @@
       <p id="error" role="alert"></p>
     </div>
     <button id="talk" aria-pressed="false"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="#c22f3f"/><path d="M8 40q42 34 84 0M5 56q45 38 90 0M16 24q34 26 68 0M24 86q-6-40 30-80M44 95q-2-44 32-78M64 93q0-34 24-56" stroke="#ff9aa4" stroke-width="4" fill="none" opacity=".75"/></svg><span id="talkLabel">Tap to talk</span></button>
+    <button id="cancel" class="quiet" hidden>Never mind, cancel</button>
     <form id="type" class="line"><input id="text" aria-label="Type to Auntie" placeholder="Or type it here" maxlength="1000" autocomplete="off"><button>Tell her</button></form>
     <div id="hints" hidden><p>Promise her something. For example:</p><button type="button">I'll call my brother tomorrow</button><button type="button">I'll go for a run tomorrow</button></div>
   </section>
@@ -97,7 +98,7 @@
     <ul id="promises"></ul>
     <button id="more" class="quiet" hidden></button>
     <details id="drawer"><summary>Auntie's drawer</summary><div>
-      <button id="voices" class="quiet">Change her voice</button><button id="call" class="quiet">Ask her to check up on me</button>
+      <button id="log" class="quiet">Our conversation</button><button id="voices" class="quiet">Change her voice</button><button id="call" class="quiet">Ask her to check up on me</button>
       <a href="/api/export" download class="button quiet">Export memory</a><button id="reset" class="quiet">Start over</button>
     </div></details>
   </section>
@@ -106,7 +107,12 @@
 <dialog id="story" aria-labelledby="storyTitle">
   <div id="storySwatch"></div><h2 id="storyTitle"></h2><p id="storyStatus"></p><dl id="storyFacts"></dl>
   <blockquote id="storySaid"></blockquote>
+  <button id="wrong" class="quiet" hidden>She got this wrong</button>
   <div class="actions"><button id="older" class="quiet">Row above</button><button id="newer" class="quiet">Row below</button><button id="storyClose">Close</button></div>
+</dialog>
+<dialog id="logbox" aria-labelledby="logTitle">
+  <h2 id="logTitle">Our conversation</h2><ol id="logList"></ol>
+  <div class="actions"><button id="logClose">Close</button></div>
 </dialog>
 <dialog id="voicebox" aria-labelledby="voiceTitle">
   <h2 id="voiceTitle">Pick Auntie's voice</h2><ul id="voiceList"></ul>

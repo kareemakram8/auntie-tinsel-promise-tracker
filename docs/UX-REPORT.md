@@ -32,12 +32,12 @@ Pine, berry, cream and gold; Bagel Fat One and Atkinson Hyperlegible; the sweate
 
 ## Tests executed
 
-- 68 of 68 browser checks passed in Chromium, covering every feature and the new states.
+- 81 of 81 browser checks passed in Chromium, covering every feature and the new states.
 - At 320, 390, 768, 1024 and 1440 px wide: no sideways scrolling, and every visible control in the room is at least 44x44 px.
 - Text contrast is at least 4.5 to 1 for the text measured in the main room at desktop and phone size.
 - Keyboard: the first 12 stops all show focus, starting with the talk button.
 - Reduced motion turns off the animations and keeps the yarn still.
-- 34 of 34 automated tests passed.
+- 36 of 36 automated tests passed.
 
 ## Not tested
 
@@ -50,3 +50,19 @@ Pine, berry, cream and gold; Bagel Fat One and Atkinson Hyperlegible; the sweate
 - Promises too old to still be on the sweater get their own knitting back, on the tag and in the story.
 - With a long sweater, the yarn climbs between the columns instead of crossing the text.
 - Checked with 40 finished promises.
+
+## Second design pass
+
+| Priority | What was wrong | Why it matters | Change | Effort |
+| --- | --- | --- | --- | --- |
+| High | Stitches were flat colour | The sweater looked printed | Fibres and shadow in every stitch, soft folds in the garment | Small |
+| High | A repeat failure looked like any other | The sweater should tell the story alone | **AGAIN** is knitted in when a broken promise or an excuse repeats. Three kept in a row earn gold thread and stars. Both come from stored records | Medium |
+| High | A recording could not be cancelled | You felt trapped by a slip | "Never mind, cancel" or Escape. Nothing is sent | Small |
+| High | Her last line and the conversation were gone once replaced | Missed jokes | "Say that again", and "Our conversation" in the drawer | Small |
+| High | A promise saved wrongly could not be fixed from the page | Real case: a call saved for the wrong day | "She got this wrong" on every open promise starts a correction for you to finish | Small |
+| Medium | "Wed, Dec 30" needed working out | Status was not obvious | "Due tomorrow", "Overdue by 1 day", "Postponed twice" | Small |
+| Medium | Five moods | Less range | Smug and disappointed, each with its own face. Small and large promises get different reactions | Small |
+| Medium | Knitting was silent | Missing a sense | Needle clicks, a chime, a sad trombone, a slipping thread. Made in the browser, muted with the bell, and remembered | Small |
+| Medium | "Tomorrow" could be applied to only one of two promises | Wrong dates | She is given the coming days by name and date, and one "tomorrow" covers the sentence | Small |
+
+Left out on purpose: pointer trails, falling snow, background music and more decorations. They would compete with the sweater.

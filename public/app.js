@@ -66,18 +66,25 @@ function renderPromises(s) {
     name.onclick = () => row && openStory(row.id);
     const about = el('div', 'about'), knitted = el('span', 'swatch'); if (row) patch(knitted, row.id, 110, 2); knitted.setAttribute('aria-hidden', 'true');
     li.append(knitted, about);
-    about.append(name, el('span', late ? 'when late' : 'when', p.status !== 'open' ? (p.status === 'kept' ? 'Kept' : 'Broken') : late ? 'Overdue' : p.due === s.today ? 'Due today' : `Due ${nice(p.due)}`));
+    about.append(name, el('span', late ? 'when late' : 'when', dueWords(p, s.today)));
     if (p.status === 'open') {
       const quick = el('div', 'quick');
       const add = (label, fn) => { const b = el('button', '', label); b.className = 'quiet'; b.setAttribute('aria-label', `${label}: ${p.text}`); b.onclick = fn; quick.append(b); };
       add('Did it', () => { wake(); turn(() => post('say', { text: `I did it: ${p.text}.` }), 'Telling Auntie...'); });
       add("Didn't", () => draft(`I didn't ${p.text} because `));
-      add('Later', () => { const d = after(p.due > s.today ? p.due : s.today); draft(`I'll ${p.text} on ${nice(d)} instead because `); });
+      add('Later', () => { const d = after(p.due > s.today ? p.due : s.today); draft(`I'll ${p.text} ${d === after(s.today) ? 'tomorrow' : `on ${nice(d)}`} instead because `); });
       about.append(quick);
     }
     return li;
   }));
   if (!items.length) $('promises').append(el('li', 'empty', 'Nothing yet. She finds that suspicious.'));
+}
+const times = n => n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`;
+function dueWords(p, today) {
+  if (p.status !== 'open') return `${p.status === 'kept' ? 'Kept' : 'Broken'}${p.closed ? ` ${p.closed === today ? 'today' : nice(p.closed)}` : ''}`;
+  const days = Math.round((Date.parse(p.due) - Date.parse(today)) / 864e5);
+  const due = days < 0 ? `Overdue by ${-days} ${days === -1 ? 'day' : 'days'}` : days === 0 ? 'Due today' : days === 1 ? 'Due tomorrow' : `Due ${nice(p.due)}`;
+  return due + (p.slips ? `. Postponed ${times(p.slips)}` : '');
 }
 const after = d => new Date(Date.parse(d) + 864e5).toISOString().slice(0, 10);
 function draft(text) { const t = $('text'); t.value = text; t.focus(); t.setSelectionRange(text.length, text.length); t.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' }); }
@@ -104,7 +111,7 @@ async function renderSweater(s) {
 }
 
 // A piece of one row, cut from the sweater on screen. Our own drawing, no user text in it.
-const cut = (band, bits, w, times = 1) => band ? `<svg viewBox="0 0 ${w} ${81 * times}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${band}${bits || ''}${times > 1 ? `<g transform="translate(0 81)">${band}${bits || ''}</g>` : ''}</svg>` : '';
+const cut = (band, bits, w, times = 1) => band ? `<svg viewBox="0 0 ${w} ${81 * times}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${band}<rect width="${w}" height="${81 * times}" fill="url(#ply)"/>${bits || ''}${times > 1 ? `<g transform="translate(0 81)">${band}${bits || ''}</g>` : ''}</svg>` : '';
 const swatch = (id, w, times) => cut(drawn?.rows.get(id), drawn?.bits.get(id), w, times);
 // Rows still on the sweater are cut from it. Older ones are fetched once and kept.
 const scraps = new Map();
@@ -135,7 +142,7 @@ function layStrand(t = 0) {
   // On a phone it hangs down the left margin, clear of the words.
   // Beside a long sweater it climbs the gap between the columns.
   const gap = $('ledger').getBoundingClientRect().left - room.left - 24, climbs = !below && A[1] - B[1] > 420;
-  const C = below ? [-50, A[1] + 10] : climbs ? [gap, A[1] + 40] : [A[0] + 150, A[1] + 90], D = below ? [-50, B[1] - 10] : climbs ? [gap, B[1] + 60] : [B[0] - 110, B[1] + 130];
+  const C = below ? [-50, A[1] + 10] : climbs ? [gap - 10, A[1] + 30] : [A[0] + 150, A[1] + 90], D = below ? [-50, B[1] - 10] : climbs ? [gap - 45, B[1] + 20] : [B[0] - 110, B[1] + 130];
   const heard = $('talk').getAttribute('aria-pressed') === 'true', spoken = $('auntie').classList.contains('talking'), amp = calm.matches ? 0 : heard ? 3 + level * 26 : spoken ? 5 + 4 * Math.sin(t / 90) : 0;
   let d = '';
   for (let i = 0; i <= 70; i++) {
@@ -161,14 +168,14 @@ function knit(row, before, delay) {
   needles.append(svgEl('path', { d: 'M0 0L-62 -58M0 0L62 -58', stroke: '#e0ab4a', 'stroke-width': 7, 'stroke-linecap': 'round' }), svgEl('circle', { cx: -62, cy: -58, r: 9, fill: '#b3263a' }), svgEl('circle', { cx: 62, cy: -58, r: 9, fill: '#b3263a' }));
   band.append(stale, fresh); band.parentNode.append(needles);
   if (bits) bits.style.visibility = 'hidden';
-  const t0 = performance.now() + delay, total = W * H;
+  const t0 = performance.now() + delay, total = W * H; let tick = 0;
   const step = t => {
     if (!band.isConnected) return;                      // a newer sweater replaced this one
     let p = Math.min(1, Math.max(0, (t - t0) / TIME[row.kind]));
     if (row.kind === 'broken' && p < 1) p = Math.max(0, p - 0.06 * Math.abs(Math.sin(p * 40)));   // furious, uneven knitting
     const n = Math.floor(p * total), y = Math.floor(n / W), c = n % W, right = y % 2 === 0;
     clip.setAttribute('d', `M0 0H${W * SW}V${y * SH + (y ? 4 : 0)}H0z` + (y < H ? (right ? `M0 ${y * SH}h${c * SW}v13h${-c * SW}z` : `M${W * SW} ${y * SH}h${-c * SW}v13h${c * SW}z`) : ''));
-    if (p > 0) needles.setAttribute('visibility', 'visible');
+    if (p > 0) { needles.setAttribute('visibility', 'visible'); if (t - tick > (row.kind === 'broken' ? 55 : 85)) { tick = t; sfx('click'); } }
     needles.setAttribute('transform', `translate(${right ? c * SW : (W - c) * SW} ${y * SH + 8}) rotate(${n % 2 ? 9 : -9})`);
     if (p < 1) return requestAnimationFrame(step);
     needles.remove(); def.remove(); band.replaceChildren(...fresh.childNodes); finish(row, band, bits);
@@ -176,6 +183,7 @@ function knit(row, before, delay) {
   requestAnimationFrame(step);
 }
 function finish(row, band, bits) {
+  sfx(row.kind === 'kept' && row.streak > 2 ? 'streak' : row.kind);
   if (bits) {
     bits.style.visibility = '';
     [...bits.children].forEach((b, i) => { const g = svgEl('g', { class: row.kind === 'excuse' ? 'spool' : 'pop' }); g.style.animationDelay = `${i * 70}ms`; b.replaceWith(g); g.append(b); });
@@ -189,6 +197,24 @@ function finish(row, band, bits) {
   }
 }
 
+// ---- Small sounds, made here rather than downloaded. The button in the corner mutes them.
+let noisy = true, desk; try { noisy = localStorage.getItem('auntie-sound') !== 'off'; } catch {}
+function sfx(kind) {
+  if (!noisy || calm.matches && kind === 'click') return;
+  try {
+    desk ??= new AudioContext(); if (desk.state === 'suspended') desk.resume();
+    const at = desk.currentTime, note = (f, t, len, type = 'sine', vol = .07, to = f) => { const o = desk.createOscillator(), g = desk.createGain(); o.type = type; o.frequency.setValueAtTime(f, at + t); o.frequency.exponentialRampToValueAtTime(to, at + t + len); g.gain.setValueAtTime(vol, at + t); g.gain.exponentialRampToValueAtTime(.0001, at + t + len); o.connect(g).connect(desk.destination); o.start(at + t); o.stop(at + t + len); };
+    if (kind === 'click') note(1700 + Math.random() * 900, 0, .025, 'triangle', .025);
+    if (kind === 'kept') [523, 659, 784].forEach((f, i) => note(f, i * .09, .5));
+    if (kind === 'streak') [523, 659, 784, 1047, 1319].forEach((f, i) => note(f, i * .09, .7));
+    if (kind === 'broken') [[233, 220], [220, 208], [208, 196], [196, 130]].forEach(([f, to], i) => note(f, i * .2, i === 3 ? .7 : .19, 'sawtooth', .03, to));
+    if (kind === 'excuse') note(300, 0, .45, 'triangle', .07, 90);
+  } catch {}
+}
+const soundLabel = () => { $('sound').setAttribute('aria-label', 'Knitting sounds'); $('sound').title = noisy ? 'Knitting sounds on' : 'Knitting sounds off'; $('sound').setAttribute('aria-pressed', noisy); };
+$('sound').onclick = () => { noisy = !noisy; try { localStorage.setItem('auntie-sound', noisy ? 'on' : 'off'); } catch {} soundLabel(); sfx('kept'); };
+soundLabel();
+
 // ---- The story behind a row
 const STATUS = { pending: 'Waiting. She is watching.', kept: 'Kept', broken: 'Broken', excuse: 'Postponed' };
 let storyAt = 0;
@@ -199,6 +225,9 @@ function openStory(id) {
   const facts = [];
   if (p) {
     facts.push(['Made', nice(p.made)], ['Due', p.firstDue && p.firstDue !== p.due ? `${nice(p.due)} (first due ${nice(p.firstDue)})` : nice(p.due)]);
+    if (p.nags) facts.push(['Auntie asked', p.nags === 1 ? 'Once' : `${p.nags} times`]);
+    if (r.streak > 2) facts.push(['Gold thread', `${r.streak} kept in a row`]);
+    if (r.again) facts.push(['Repeat offence', 'She has heard this one before']);
     if (p.closed) facts.push([p.status === 'kept' ? 'Kept on' : 'Broken on', nice(p.closed)]);
     const ex = p.excuses.filter(e => e.text !== 'no excuse given');
     facts.push(['First excuse', ex.length ? `"${ex[0].text}"` : 'None given']);
@@ -207,6 +236,7 @@ function openStory(id) {
   $('storyFacts').replaceChildren(...facts.flatMap(([k, v]) => [el('dt', '', k), el('dd', '', v)]));
   $('storySaid').textContent = r.comment ? `“${r.comment}”` : 'Auntie knitted this one before she started keeping notes.';
   $('older').disabled = storyAt === 0; $('newer').disabled = storyAt === now.rows.length - 1;
+  $('wrong').hidden = !p || p.status !== 'open'; $('wrong').onclick = () => { $('story').close(); draft(`You wrote down "${p.text}, ${p.due === now.today ? 'today' : nice(p.due)}" wrong. I said `); };
   if (!$('story').open) $('story').showModal();
 }
 $('sweater').onclick = e => { const id = e.target.closest?.('[data-open]')?.dataset.open; if (id) openStory(id); };
@@ -218,10 +248,14 @@ $('speech').onclose = () => hush();
 const SAID = { added: c => `New row started: ${c.text}, due ${nice(c.due)}`, already: c => `Already on her list: ${c.text}`, kept: c => `Kept: ${c.text}`, broken: c => `Broken: ${c.text}`, postponed: c => `Moved to ${nice(c.due)}: ${c.text}`, corrected: c => `Corrected: ${c.text}, due ${nice(c.due)}`, forgotten: c => `Taken off the list: ${c.text}`, full: () => 'Her notebook is full' };
 function showChanges(list = []) { $('changes').replaceChildren(...list.map(c => el('li', c.type === 'broken' ? 'bad' : c.type === 'postponed' ? 'slip' : '', SAID[c.type](c)))); }
 
+let lastSaid = null;
+$('again').onclick = () => { wake(); say(lastSaid); };
 let words = '';                                         // what the bubble goes back to if a turn fails
-function wait(text) { $('caption').textContent = text; $('caption').classList.add('pending'); }
+const unwait = () => { $('caption').classList.remove('pending'); $('caption').textContent = words; $('again').hidden = !lastSaid; };
+function wait(text) { $('again').hidden = true; $('caption').textContent = text; $('caption').classList.add('pending'); }
 function show(m) {
   const a = $('auntie'); a.classList.remove('react'); void a.offsetWidth; a.dataset.mood = m.mood || 'cheerful'; if (m.id) a.classList.add('react');
+  lastSaid = m.id && !m.toast ? m : null; $('again').hidden = !lastSaid;
   $('caption').classList.remove('pending'); $('caption').textContent = words = m.toast ? 'I gave a toast in your honour, dear. There was barely a dry eye.' : m.text;
 }
 let speaking = 0, reveal = null;                        // only the newest line may play
@@ -285,9 +319,9 @@ async function turn(fn, label = 'Auntie is thinking...') {
     $('misheard').hidden = !r?.heard;
     if (r?.message && !r.stats) say(r.message);
     if (r?.state) await render(r.state);
-    if (!r?.message || r.stats) { $('caption').classList.remove('pending'); $('caption').textContent = words; }
+    if (!r?.message || r.stats) { unwait(); }
     return r;
-  } catch (e) { $('error').textContent = e.message; $('caption').classList.remove('pending'); $('caption').textContent = words; }
+  } catch (e) { $('error').textContent = e.message; unwait(); }
   finally { busy = false; $('talkLabel').textContent = 'Tap to talk'; $('room').classList.remove('working'); $('room').removeAttribute('aria-busy'); if (!reveal) $('auntie').classList.remove('thinking'); document.querySelectorAll('#room button').forEach(b => { b.disabled = false; }); }
 }
 
@@ -316,13 +350,17 @@ $('talk').onclick = async () => {
     beat = setInterval(() => { meter.getByteTimeDomainData(wave); level = Math.min(1, Math.max(...wave.map(v => Math.abs(v - 128))) / 50); $('talk').style.setProperty('--level', level.toFixed(2)); }, 80);
   } catch {}                                          // the meter is a nicety; recording is not
   const limit = setTimeout(() => recorder.state === 'recording' && recorder.stop(), 60000);
+  let dropped = false; const stopKey = e => { if (e.key === 'Escape') $('cancel').click(); };
+  $('cancel').onclick = () => { dropped = true; recorder.stop(); }; addEventListener('keydown', stopKey);
   recorder.onstop = () => {
+    $('cancel').hidden = true; $('type').hidden = false; removeEventListener('keydown', stopKey);
     clearTimeout(limit); clearInterval(beat); ears?.close(); stream.getTracks().forEach(t => t.stop());
     level = 0; $('dock').classList.remove('live'); $('talk').setAttribute('aria-pressed', 'false'); 
+    if (dropped) { unwait(); $('talkLabel').textContent = 'Tap to talk'; $('talk').focus({ preventScroll: true }); return; }
     const type = recorder.mimeType || 'audio/webm';
     turn(() => api('voice', { method: 'POST', headers: { 'content-type': type }, body: new Blob(chunks, { type }) }), 'Listening back to you...');
   };
-  recorder.start(); $('talk').setAttribute('aria-pressed', 'true'); $('talkLabel').textContent = 'Tap when done'; $('dock').classList.add('live'); $('confirm').hidden = true; wait("I'm listening, dear. Take your time."); sway();
+  recorder.start(); $('talk').setAttribute('aria-pressed', 'true'); $('talkLabel').textContent = 'Tap when done'; $('cancel').hidden = false; $('type').hidden = true; $('dock').classList.add('live'); $('confirm').hidden = true; wait("I'm listening, dear. Take your time."); sway();
 };
 $('voicemail').onclick = async () => { wake(); const m = unread[0]; say(m); try { await render(await post('read', { id: m.id })); } catch (e) { $('error').textContent = e.message; } };
 $('yes').onclick = () => { wake(); turn(() => post('say', { text: 'yes' })); };
@@ -371,6 +409,16 @@ $('save').onclick = async () => {
     c.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'my-tinsel-sweater.png'; a.click(); });
   } catch { $('error').textContent = 'The picture would not come out. Try again.'; }
 };
+$('log').onclick = () => {
+  let day = ''; const items = [];
+  for (const m of now.messages) {
+    if (m.day !== day) { day = m.day; items.push(el('li', 'date', day === now.today ? 'Today' : nice(day))); }
+    const li = el('li', m.role); if (m.voicemail || m.toast) li.append(el('small', '', m.toast ? 'Christmas toast' : 'Voicemail')); li.append(m.text); items.push(li);
+  }
+  $('logList').replaceChildren(...(items.length ? items : [el('li', 'auntie', 'Nothing yet. Say hello, dear.')]));
+  $('logbox').showModal(); $('logbox').scrollTop = $('logbox').scrollHeight;
+};
+$('logClose').onclick = () => $('logbox').close();
 $('voices').onclick = () => { showVoices(); $('voicebox').showModal(); };
 $('voiceClose').onclick = () => $('voicebox').close(); $('voicebox').onclose = hush;
 function showVoices() {
