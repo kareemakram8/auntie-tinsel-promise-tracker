@@ -72,7 +72,7 @@ Inside the Sprite: `node voice-check.js`. It tests four accents, three speeds an
 
 ## Check how the real AI behaves
 
-Inside the Sprite: `node agent-check.js`. It runs 19 conversations with the real model in a throwaway memory, with about 20 small paid calls.
+Inside the Sprite: `node agent-check.js`. It runs 21 conversations with the real model in a throwaway memory, with about 25 small paid calls.
 
 ## Settings
 

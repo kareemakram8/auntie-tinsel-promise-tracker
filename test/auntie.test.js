@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http';
 import { Store, validDay, dayIn, upgrade } from '../lib/store.js';
 import { spawn } from 'node:child_process';
-import { parse, nag, think, hear, toast, honest, plainToast, context, readBack, plainly } from '../lib/auntie.js';
+import { parse, nag, think, hear, toast, honest, plainToast, context, readBack, plainly, freshen } from '../lib/auntie.js';
 import { sweater, ugliness } from '../lib/sweater.js';
 import { _reset } from '../lib/gateway.js';
 import { createServer } from '../server.js';
@@ -249,7 +249,7 @@ test('small words do not trigger a question, important ones do', async () => {
 });
 test('agent check script runs every scenario', async () => {
   const { run } = await import('../agent-check.js'), b = await brain([say('Hello dear')]); const lines = [];
-  try { const r = await run(cfg({ openrouterBase: b.base }), l => lines.push(l)); assert.equal(r.n, 19); assert.ok(r.passed < r.n); assert.ok(lines.every(l => !/is not a function|not defined/.test(l)), lines.join('\n')); } finally { b.close(); }
+  try { const r = await run(cfg({ openrouterBase: b.base }), l => lines.push(l)); assert.equal(r.n, 21); assert.ok(r.passed < r.n); assert.ok(lines.every(l => !/is not a function|not defined/.test(l)), lines.join('\n')); } finally { b.close(); }
 });
 test('a promise heard by voice is always said back', async () => {
   const b = await brain([say('Lovely, dear.', [{ type: 'add_promise', text: 'call my mother', due: '' }])]), c = cfg({ openrouterBase: b.base });
@@ -298,4 +298,12 @@ test('a plain confession is never questioned', async () => {
   }
   const b = await brain([ask]), c = cfg({ openrouterBase: b.base }), st = new Store(c.dataDir, 'UTC'); st.apply([{ type: 'add_promise', text: 'go for a run' }]);
   try { await hear(c, st, "I didn't go for a run.", { unsure: true }); assert.equal(st.read().promises[0].status, 'open'); } finally { b.close(); } // doubtful audio still waits for you
+});
+test('she drops a repeated opening, and says short promises back too', () => {
+  const past = [{ role: 'auntie', text: 'Oh, darling, the wind!' }];
+  assert.equal(freshen('Oh, darling, a kitchen promise at last, how grand.', past), 'A kitchen promise at last, how grand.');
+  assert.equal(freshen('Darling! You really did call your brother.', past), 'You really did call your brother.');
+  assert.equal(freshen('Oh, darling, a kitchen promise at last.', []), 'Oh, darling, a kitchen promise at last.'); assert.equal(freshen('Tomorrow, is it? We shall see about that.', past), 'Tomorrow, is it? We shall see about that.'); assert.equal(freshen('Oh, dear, no.', past), 'Oh, dear, no.');
+  const c = text => [{ type: 'added', text, due: '2026-12-30' }];
+  assert.match(readBack(c('go for a run'), 'How lovely.', '2026-12-29'), /go for a run, tomorrow/); assert.equal(readBack(c('clean the kitchen'), 'A kitchen promise!', '2026-12-29'), '');
 });

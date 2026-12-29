@@ -52,7 +52,7 @@ Round 1: no visible row for a new promise, double rows after postponing, double 
 
 | Suite | Result |
 | --- | --- |
-| Automated (`npm test`) | 31 of 31 passed |
+| Automated (`npm test`) | 32 of 32 passed |
 | Browser, Chromium, desktop and phone size | 42 of 42 passed |
 | Setup with stand-in tools and an old server still running | Passed, waited for the new version |
 | Interruption test with the fix removed | Failed, as it should |
@@ -62,7 +62,6 @@ All of these used stand-in AI and speech replies.
 ### Not executed
 
 - Round 2 on the real Sprite, with the real model and voices
-- `agent-check.js` results have not been reviewed yet
 - A real person's voice, audible playback, a real phone, Safari or Firefox
 - A real Sprite restart and the real daily schedule
 
@@ -105,6 +104,10 @@ Fourth run on the Sprite, after that fix: **38 right, 2 asked, 0 nothing, 0 wron
 | 4 | 38 | 2 | 0 | 0 |
 
 Limits of this test: it uses synthetic voices and two sentences, and both sentences contain phrases Deepgram is told to listen for. Expect lower accuracy with real people and unusual promises.
+
+## First real AI test
+
+`agent-check.js` on the Sprite: **17 of 19 passed**. The two failures were a swimming promise given a graduation cap, because of an unclear picture name, and a lost "didn't" that the test sent without the guard the microphone path uses. Reading the passing lines also showed a guess that named an invented person, "again" and "all week" with no history, a broken row called a loose thread, needless "shall I record it?", and "Oh, darling" at the start of most lines. All are addressed by instruction, and repeated openings also by code. The test now has 21 checks covering these. Not yet rerun on the Sprite.
 
 ## Still open
 
