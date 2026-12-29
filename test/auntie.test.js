@@ -614,3 +614,14 @@ test('her guess is one worth saying yes to', async () => {
   const odd = "Pull back? I heard it as a strange one, so tell me again what you'd like me to write down for tomorrow."; o = await ask('I will pull back tomorrow.', say(odd, [], { unclear: true, guess: 'I will go to the gym tomorrow.' }), {}); assert.equal(o.guess, '');
   o = await ask('I will pull back tomorrow.', say('Did you mean you will call your brother tomorrow?', [], { unclear: true, guess: 'I will call my brother tomorrow.' }), {}); assert.match(o.guess, /brother/);
 });
+
+test('a plain new day moves the promise even when the AI forgets to', async () => {
+  const { plainMove } = await import('../lib/auntie.js'), go = async (words, from) => { const b = await brain([say('A book, is it? Which one?')]), st = new Store(dir(), 'UTC'); st.apply([{ type: 'add_promise', text: 'read a book', due: day(st, from) }, { type: 'add_promise', text: 'swim', due: day(st, 2) }]); const was = JSON.stringify(st.read().promises[1]); try { const o = await hear(cfg({ openrouterBase: b.base }), st, words); assert.equal(JSON.stringify(st.read().promises[1]), was); return [o.changes[0]?.type, st.read().promises[0].due === day(st, 0), o.message.text]; } finally { b.close(); } };
+  let r = await go("Actually, I'll read the book today.", 3); assert.deepEqual(r.slice(0, 2), ['corrected', true]); assert.match(r[2], /Sooner/);
+  assert.equal((await go("I'll read the book tomorrow", 0))[0], 'postponed'); for (const w of ['I might read the book today', "I won't read the book today", 'Will I read the book today?', "I'll read today"]) assert.equal((await go(w, 3))[0], undefined, w);
+  const p = [{ id: 'a', text: 'read a book', status: 'open', due: '2027-01-09' }]; assert.equal(plainMove("I'll read the book on Friday", p, '2026-12-29').due, '2027-01-01'); assert.equal(plainMove("I'll read the book on Tuesday", p, '2026-12-29').due, '2027-01-05');
+});
+test('she counts repeats correctly', async () => {
+  const { agree } = await import('../lib/auntie.js'), c = again => [{ type: 'broken', text: 'run', again }], line = "Raining again, is it? That's the third time I've heard it, darling. I've marked it broken, so tell me what you'd like to promise next.";
+  assert.ok(!/third/.test(agree(line, c(1)))); assert.equal(agree(line, c(2)), line); assert.equal(agree('Resolving that one as kept, dear.', [{ type: 'kept' }]), 'Marking that one as kept, dear.');
+});

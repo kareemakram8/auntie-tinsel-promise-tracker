@@ -4,7 +4,7 @@ Branch `hackmas-round-2`. Not merged, not deployed.
 
 ## Summary
 
-The promise lifecycle was attacked on purpose, and nine bugs were fixed, two of them able to change or delete the wrong promise. There are six different sweater designs, a finishing ceremony, and an updated landing page. Everything passes with a simulated AI and voice. The first real-AI run passed 29 of 33; its findings are fixed below but have not been rerun yet. A real voice and a real phone are still untested on this version.
+The promise lifecycle was attacked on purpose, and nine bugs were fixed, two of them able to change or delete the wrong promise. There are six different sweater designs, a finishing ceremony, and an updated landing page. Everything passes with a simulated AI and voice. The first real-AI run passed 29 of 33; its weak spots were fixed and rerun three times each, and 25 of 27 passed. The last two are explained below. A real voice and a real phone are still untested on this version.
 
 ## What was added
 
@@ -26,7 +26,7 @@ See [AUDIT.md](AUDIT.md).
 
 | Kind | Result |
 |---|---|
-| Automated tests, simulated services | 74 of 74 passed |
+| Automated tests, simulated services | 76 of 76 passed |
 | Browser: demo walk on desktop, phone size and reduced motion | 52 of 52 passed |
 | Browser: landing page, visitors, login, six widths from 320 to 1920 px | 56 of 56 passed |
 | Browser: five rows, sixth promise, history | 29 of 29 passed |
@@ -54,11 +54,14 @@ The browser is Chromium. Phone tests use a phone-sized window, not a phone.
 | "Shall I mark it as kept?", when it already was | Model habit | Left out, as above |
 | A lost "didn't" was asked back unchanged | No better guess was built | The guess now restores the "didn't" |
 
+### Second real-AI run, weak spots only, three times each
+
+Version `96fb36c`: 25 of 27 passed. One failure was a test that was too strict. In the other, the model ignored "I'll read the book today" once in three tries; the code now moves a promise itself when the words are plain. She also said "third time" when it was the second, which is now checked against the records. These last three changes are covered by automated tests, not by another real-AI run.
+
 ## Blocked or not verified
 
 | Test | Why | How to unblock it |
 |---|---|---|
-| The fixes above, with the real AI | The development machine has no connectors | Run `agent-check.js --focus` on the Sprite |
 | Real speech in several accents and with noise | Same | Run `voice-check.js` on the Sprite |
 | Egyptian English | Needs a real speaker | Settings and extras, "Test her hearing" |
 | A real phone, Safari, Firefox | None available | Open the page on them |
