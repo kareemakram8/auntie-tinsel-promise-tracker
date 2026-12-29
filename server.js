@@ -45,7 +45,7 @@ export function createServer(cfg) {
   // Asks out loud, and remembers what a "yes" would mean.
   const check = (text, message, doubts = []) => {
     before = null; held = { text, at: Date.now() };
-    return { unsure: true, heard: text, doubts, message: message || store.say('auntie', `My hearing aid whistled, dear. Did you say: "${text.replace(/[.!?]+$/, '')}"?`, { mood: 'suspicious' }), state: state() };
+    return { unsure: true, heard: text, doubts, message, state: state() };
   };
   // A plain yes or no to "Did you say...?"
   const answered = text => {
@@ -56,10 +56,10 @@ export function createServer(cfg) {
     held = null;
     return { message: store.say('auntie', 'Never mind me, then. Say it again, nice and slowly.', { mood: 'gentle' }), state: state() };
   };
-  const converse = async (text, spoken, doubts) => {
+  const converse = async (text, heard) => {
     held = null;
-    const was = store.read(), out = await hear(cfg, store, text, spoken, doubts);
-    if (out.unclear) return check(out.guess || text, out.message);
+    const was = store.read(), out = await hear(cfg, store, text, heard);
+    if (out.unclear) return check(out.guess || text, out.message, heard?.doubts);
     before = { was, last: out.message.id };
     return { ...out, heard: text, state: state() };
   };
@@ -85,8 +85,7 @@ export function createServer(cfg) {
         if (!text) throw new Oops(422, "I couldn't make that out. Speak up, dear.");
         const reply = answered(text);
         if (reply) return reply;
-        if (heard.unsure) return check(text, null, heard.doubts);
-        return converse(text, true);
+        return converse(text, heard);
       });
     },
     // Takes back the last turn, for when she misheard. Spending is not refunded.

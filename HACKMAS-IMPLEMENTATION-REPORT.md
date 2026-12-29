@@ -52,7 +52,7 @@ Round 1: no visible row for a new promise, double rows after postponing, double 
 
 | Suite | Result |
 | --- | --- |
-| Automated (`npm test`) | 29 of 29 passed |
+| Automated (`npm test`) | 30 of 30 passed |
 | Browser, Chromium, desktop and phone size | 42 of 42 passed |
 | Setup with stand-in tools and an old server still running | Passed, waited for the new version |
 | Interruption test with the fix removed | Failed, as it should |
@@ -62,7 +62,7 @@ All of these used stand-in AI and speech replies.
 ### Not executed
 
 - Round 2 on the real Sprite, with the real model and voices
-- `agent-check.js` and `voice-check.js` against the real services. Accents, speed and noise are therefore **untested**
+- The improved listening (two listeners) against real Deepgram. `agent-check.js` results have not been reviewed yet
 - A real person's voice, audible playback, a real phone, Safari or Firefox
 - A real Sprite restart and the real daily schedule
 
@@ -80,6 +80,17 @@ Added in round 2: `lib/motifs.js`, `agent-check.js`, `docs/share-card.png`. Chan
 | Strangers could lock you out with wrong guesses | Limits are per visitor, and a browser that has logged in before is not affected by others |
 | Login page logged a 401 error | The page now asks quietly whether it is locked |
 | Denied microphone was untested | Tested: she explains how to allow it, and typing still works |
+
+## First real voice test
+
+`voice-check.js` ran on the Sprite against real Deepgram with synthetic voices. The results reviewed include 7 problem cases: 5 mishearings the speech check did not notice and 2 it did. Most were fast or noisy. The worst pattern was a lost "didn't", such as "I can go for a run. It was too windy."
+
+Fixes made since, not yet confirmed on the Sprite:
+
+- A second Deepgram model listens at the same time. The brain sees both versions and asks when their meanings differ.
+- An excuse with its "didn't" missing always triggers a question.
+- When audio is doubtful, code blocks any change until you confirm.
+- The test now checks what she would write down, not only the words.
 
 ## Still open
 

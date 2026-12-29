@@ -1,15 +1,22 @@
 // Measures how well she hears. Run it inside the Sprite: node voice-check.js
 // It speaks test promises with Deepgram voices in four accents, at different
-// speeds and with added noise, then checks what comes back. It makes 48 small
-// paid Deepgram calls and does not touch your promises.
+// speeds and with added noise, then lets the real Auntie react to what she heard
+// and checks what she would have written down. It uses throwaway memories, and
+// makes about 90 small Deepgram calls and 40 small model calls.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadConfig } from './lib/config.js';
 import { call } from './lib/gateway.js';
 import { listen } from './lib/voice.js';
+import { hear } from './lib/auntie.js';
+import { Store } from './lib/store.js';
 
+// What she should end up with. Both start with one open promise: go for a run.
 const LINES = [
-  ['I will call my brother tomorrow.', ['call', 'brother', 'tomorrow']],
-  ["I didn't go for a run, it was too windy.", ["didn't", 'run', 'windy']],
+  ['I will call my brother tomorrow.', s => s.promises.length === 2 && /call.*brother/i.test(s.promises[1].text) && s.promises[0].status === 'open'],
+  ["I didn't go for a run, it was too windy.", s => s.promises.length === 1 && s.promises[0].status === 'broken'],
 ];
 const VOICES = [['American', 'aura-2-athena-en'], ['British', 'aura-2-draco-en'], ['Australian', 'aura-2-theia-en'], ['Filipino', 'aura-2-amalthea-en']];
 const CASES = [['normal', 1, 0], ['fast', 1.3, 0], ['slow', 0.8, 0], ['light noise', 1, 0.15], ['heavy noise', 1, 0.5]];
@@ -34,20 +41,26 @@ export function wav(pcm) {
 }
 
 export async function run(cfg, log = console.log) {
-  const n = { right: 0, caught: 0, missed: 0 };
-  for (const [accent, voice] of VOICES) for (const [line, keys] of LINES) {
+  const n = { right: 0, asked: 0, nothing: 0, WRONG: 0 }, root = fs.mkdtempSync(path.join(os.tmpdir(), 'auntie-ears-')), jobs = [];
+  for (const [accent, voice] of VOICES) for (const [line, good] of LINES) for (const c of CASES) jobs.push({ accent, voice, line, good, c });
+  const spoken = new Map();
+  const say = (voice, line) => { const k = voice + line; if (!spoken.has(k)) spoken.set(k, (async () => {
     const res = await call('deepgram', cfg.deepgramBase, ['/v1', ''], `/speak?model=${voice}&encoding=linear16&sample_rate=${RATE}&container=none`,
       { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: line }) }, /audio|octet-stream/);
-    const raw = new Uint8Array(await res.arrayBuffer()), pcm = new Int16Array(raw.buffer, 0, raw.length >> 1);
-    for (const [name, speed, noise] of CASES) {
-      const heard = await listen(cfg, wav(distort(pcm, speed, noise)), 'audio/wav');
-      const got = heard.text.toLowerCase().replace(/did not/g, "didn't"), ok = keys.every(k => got.includes(k));
-      const result = ok ? 'right' : heard.unsure || !heard.text ? 'caught' : 'missed';
-      n[result]++;
-      log(`${result.padEnd(7)} ${accent}, ${name}: "${heard.text}"${heard.unsure ? ' (she would ask you to check)' : ''}`);
-    }
-  }
-  log(`\n${n.right} right, ${n.caught} wrong but she would ask first, ${n.missed} wrong and unnoticed by the speech check.`);
+    const raw = new Uint8Array(await res.arrayBuffer()); return new Int16Array(raw.buffer, 0, raw.length >> 1); })()); return spoken.get(k); };
+  const one = async ({ accent, voice, line, good, c: [name, speed, noise] }, i) => {
+    const dir = path.join(root, String(i)); fs.mkdirSync(dir); const st = new Store(dir, cfg.timezone);
+    st.apply([{ type: 'add_promise', text: 'go for a run' }]); const was = JSON.stringify(st.read().promises);
+    const heard = await listen(cfg, wav(distort(await say(voice, line), speed, noise)), 'audio/wav', ['go for a run']);
+    const out = heard.text ? await hear(cfg, st, heard.text, heard) : { unclear: true, message: { text: '(heard nothing)' } }, now = st.read();
+    const result = out.unclear ? 'asked' : good(now) ? 'right' : JSON.stringify(now.promises) === was ? 'nothing' : 'WRONG';
+    n[result]++;
+    log(`${result.padEnd(7)} ${accent}, ${name}: heard "${heard.text}"${heard.also ? ` / "${heard.also}"` : ''}${result === 'right' ? '' : `\n          wanted "${line}"\n          she said: ${out.message.text}`}`);
+  };
+  const list = [...jobs.entries()];
+  await Promise.all(Array.from({ length: 4 }, async () => { while (list.length) { const [i, j] = list.shift(); try { await one(j, i); } catch (e) { log(`error   ${j.accent}, ${j.c[0]}: ${e.message}`); } } }));
+  fs.rmSync(root, { recursive: true, force: true });
+  log(`\nOf ${jobs.length}: ${n.right} right, ${n.asked} she asked first, ${n.nothing} nothing written down, ${n.WRONG} written down WRONG.`);
   return n;
 }
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) run(loadConfig()).catch(e => { console.error(e.message); process.exit(1); });

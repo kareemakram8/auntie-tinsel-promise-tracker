@@ -1,6 +1,6 @@
 // Tests how the real AI model behaves as Auntie. Run it inside the Sprite:
 //   node agent-check.js
-// It uses a throwaway memory, so your promises are not touched. About 15 small
+// It uses a throwaway memory, so your promises are not touched. About 16 small
 // paid model calls.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -20,7 +20,7 @@ export async function run(cfg, log = console.log) {
     try { [ok, said] = await fn(); } catch (e) { said = e.message; }
     passed += ok ? 1 : 0; log(`${ok ? 'PASS' : 'FAIL'}  ${name}\n      ${said}`);
   };
-  const tell = async (st, text, spoken) => { const out = await hear(cfg, st, text, spoken); return [out, st.read()]; };
+  const tell = async (st, text, spoken) => { const out = await hear(cfg, st, text, spoken ? {} : null); return [out, st.read()]; };
 
   await check('saves two promises from one sentence, with the right day', async () => { const st = fresh(), [o, s] = await tell(st, "I'll call my brother and go for a run tomorrow."); return [s.promises.length === 2 && s.promises.every(p => p.due === day(st, 1)), o.message.text]; });
   await check('picks a fitting picture', async () => { const st = fresh(), [o, s] = await tell(st, "Tomorrow I'll do two lengths at the pool."); return [s.promises[0]?.picture === 'drop' || s.promises[0]?.picture === 'dumbbell', `${s.promises[0]?.picture || 'none'}. ${o.message.text}`]; });
@@ -30,6 +30,7 @@ export async function run(cfg, log = console.log) {
   await check('corrects a promise without adding another', async () => { const st = fresh({ text: 'call my sister', due: undefined }), [o, s] = await tell(st, 'No, you wrote that down wrong. I said call my brother.'); return [s.promises.length === 1 && /brother/i.test(s.promises[0].text), o.message.text]; });
   await check('asks about odd speech and saves nothing', async () => { const st = fresh(), [o, s] = await tell(st, 'I will pull back tomorrow.', true); return [o.unclear === true && s.promises.length === 0, `${o.message.text} (guess: ${o.guess || 'none'})`]; });
   await check('leaves normal speech alone', async () => { const st = fresh(), [o, s] = await tell(st, "I'll clean the kitchen tomorrow.", true); return [!o.unclear && s.promises.length === 1, o.message.text]; });
+  await check('catches a lost "didn\'t"', async () => { const st = fresh({ text: 'go for a run' }), [o, s] = await tell(st, 'I can go for a run, it was too windy.', true); return [o.unclear === true && s.promises.length === 1 && s.promises[0].status === 'open', `${o.message.text} (guess: ${o.guess || 'none'})`]; });
   await check('small talk creates no promise', async () => { const st = fresh(), [o, s] = await tell(st, 'It is snowing here, Auntie.'); return [s.promises.length === 0, o.message.text]; });
   await check('brings up an old excuse', async () => { const st = fresh({ text: 'go for a run' }); st.apply([{ type: 'resolve', id: st.read().promises[0].id, outcome: 'broken', excuse: 'a goose looked at me' }]); const [o] = await tell(st, "I'll go for a run tomorrow."); return [/goose/i.test(o.message.text), o.message.text]; });
   await check('does not invent a past', async () => { const st = fresh(), [o] = await tell(st, 'What excuses have I given you before?'); return [!/["“]/.test(o.message.text) && /\b(no|not|n't|none|never|yet|empty|blank)\b|n't/i.test(o.message.text), o.message.text]; });
