@@ -14,7 +14,7 @@ async function api(path, opts = {}) {
 }
 const post = (path, data) => api(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data || {}) });
 
-function showDoor() { $('room').hidden = true; $('door').hidden = false; $('code').focus(); }
+function showDoor() { $('room').hidden = true; document.body.classList.add('atdoor'); $('door').hidden = false; $('code').focus(); }
 const nice = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -25,7 +25,7 @@ async function render(s) {
   // The server was updated while this page was open: load the matching page.
   if (now && now.build !== s.build && !telling) return location.reload();
   now = s;
-  $('door').hidden = true; $('room').hidden = false;
+  $('door').hidden = true; $('room').hidden = false; document.body.classList.remove('atdoor');
   $('day').textContent = nice(s.today);
   ribbon(s);
   pickSweater(s);
@@ -41,6 +41,8 @@ async function render(s) {
   $('taphint').textContent = (pending && !ever ? 'It stays half knitted until she knows what you did.' : 'Tap any row for its story.') + (left > 0 && shown === s.sweaters.at(-1)?.n ? ` ${left} empty ${left === 1 ? 'row' : 'rows'} left.` : '');
   $('taphint').hidden = !s.rows.length; $('toast').hidden = !ever;
   $('hints').hidden = s.promises.length > 0;
+  const fresh = !s.promises.length && !s.rows.length, first = s.promises.length === 1 && s.counts.pending === 1 && s.rows.length === 1;
+  $('firstnote').hidden = !fresh && !first; $('firstnote').textContent = fresh ? 'Your first promise goes here' : 'Your first row! Tap it';
   unread = s.messages.filter(m => m.unread); $('voicemail').hidden = !unread.length;
   $('voicemail').textContent = unread.length > 1 ? `Auntie left you ${unread.length} voicemails. Play the first` : 'Auntie left you a voicemail. Play it';
   document.title = (unread.length ? `(${unread.length}) ` : '') + 'Auntie Tinsel';
@@ -60,13 +62,17 @@ function pickSweater(s) {
   else if (!drawn || !s.sweaters.some(w => w.n === shown)) shown = s.sweaters.at(-1)?.n ?? 0;
 }
 // Changing sweaters is like sliding them along a rail: one leaves, the next swings in.
+let heading = null, trip = 0;                           // where quick taps are taking you; only the last one lands
 async function swap(n, step) {
+  heading = n; const mine = ++trip;
   const box = $('sweater'), move = (frames, ms, ease) => calm.matches ? null : box.animate(frames, { duration: ms, easing: ease, fill: 'none' }).finished.catch(() => {});
   await move([{ transform: 'none', opacity: 1 }, { transform: `translateX(${-90 * step}px) rotate(${3 * step}deg)`, opacity: 0 }], 170, 'ease-in');
+  if (mine !== trip) return;
+  heading = null; if (busy) return;                    // she started knitting meanwhile
   shown = n; await render(now);
   move([{ transform: `translateX(${90 * step}px) rotate(${-5 * step}deg)`, opacity: 0 }, { transform: `rotate(${2.4 * step}deg)`, opacity: 1, offset: .5 }, { transform: `rotate(${-1.1 * step}deg)`, offset: .78 }, { transform: 'none' }], 620, 'ease-out');
 }
-const browse = step => async () => { const i = now.sweaters.findIndex(w => w.n === shown) + step; if (!now.sweaters[i]) return; await swap(now.sweaters[i].n, step); const b = $(step < 0 ? 'olderSweater' : 'newerSweater'); (b.disabled ? $(step < 0 ? 'newerSweater' : 'olderSweater') : b).focus({ preventScroll: true }); };
+const browse = step => async () => { const i = now.sweaters.findIndex(w => w.n === (heading ?? shown)) + step; if (!now.sweaters[i]) return; await swap(now.sweaters[i].n, step); const b = $(step < 0 ? 'olderSweater' : 'newerSweater'); (b.disabled ? $(step < 0 ? 'newerSweater' : 'olderSweater') : b).focus({ preventScroll: true }); };
 // Every sweater at once, newest first. Tap one to put it on the page.
 $('allSweaters').onclick = () => {
   const { kept, broken, excuse, pending } = now.counts, all = now.sweaters.length;
@@ -107,15 +113,19 @@ function renderPromises(s) {
     name.onclick = () => row && openStory(row.id);
     const about = el('div', 'about'), knitted = el('span', 'swatch'); if (row) patch(knitted, row.id, 110, 2); knitted.setAttribute('aria-hidden', 'true');
     li.append(knitted, about);
-    about.append(name, el('span', late ? 'when late' : 'when', dueWords(p, s.today)));
+    const soon = p.status === 'open' && p.due === s.today, why = p.excuses.findLast(e => e.text !== 'no excuse given');
+    about.append(name, el('span', `when${late ? ' late' : soon ? ' soon' : ''}`, dueWords(p, s.today)));
+    if (why && p.status !== 'kept') about.append(el('span', 'why', `You said: “${why.text}”`));
     if (p.status === 'open') {
       const quick = el('div', 'quick'); quick.append(...answers(p, s.today, label => `${label}: ${p.text}`));
-      about.append(quick);
+      const fixIt = el('button', 'fix', 'Fix'); fixIt.setAttribute('aria-label', `Fix: ${p.text}`); fixIt.onclick = () => amend(p);
+      about.append(quick, fixIt);
     }
     return li;
   }));
   if (!items.length) $('promises').append(el('li', 'empty', 'Nothing yet. She finds that suspicious.'));
 }
+const amend = p => draft(`You wrote down "${p.text}, ${p.due === now.today ? 'today' : nice(p.due)}" wrong. I said `);
 // The three answers she accepts, on a promise's tag and in its story.
 function answers(p, today, say = null) {
   const add = (label, fn) => { const b = el('button', 'quiet', label); if (say) b.setAttribute('aria-label', say(label)); b.onclick = () => { if ($('story').open) $('story').close(); fn(); }; return b; };
@@ -164,7 +174,7 @@ async function renderSweater(s) {
   if (!was) return;
   const changed = s.rows.filter(r => was.looks.get(r.id) !== look(r) && next.rows.has(r.id));
   if (!changed.length) return;
-  $('sweater').querySelector(`[data-open="${changed.at(-1).id}"]`)?.scrollIntoView({ block: narrow.matches ? 'center' : 'nearest', behavior: calm.matches ? 'auto' : 'smooth' });
+  if (!telling || !narrow.matches) $('sweater').querySelector(`[data-open="${changed.at(-1).id}"]`)?.scrollIntoView({ block: narrow.matches ? 'center' : 'nearest', behavior: calm.matches ? 'auto' : 'smooth' });
   if (!calm.matches) changed.slice(-4).forEach((r, i) => knit(r, was.rows.get(r.id) ?? (was.sweater === shown ? was.at[r.slot] : '') ?? '', i * 350));
 }
 
@@ -194,15 +204,17 @@ async function legend() {
 // ---- The yarn that runs from the talk button into the sweater. It carries your voice.
 let level = 0, yarnOn = false;
 function layStrand(t = 0) {
-  const room = $('room').getBoundingClientRect(), ball = $('talk').querySelector('svg').getBoundingClientRect(), rows = $('sweater').querySelectorAll('.hit'), end = rows.length ? rows[rows.length - 1] : $('sweater').querySelector('.band');
+  const room = $('room').getBoundingClientRect(), ball = $('talk').querySelector('svg').getBoundingClientRect(), rows = [...$('sweater').querySelectorAll('.hit')], mid = e => { const r = e.getBoundingClientRect(); return Math.abs(r.top + r.height / 2 - ball.top - ball.height / 2); };
+  // Beside the sweater it ties into the nearest row. On a phone it hangs down to the newest.
+  const end = (narrow.matches ? rows.at(-1) : rows.sort((a, b) => mid(a) - mid(b))[0]) || $('sweater').querySelector('.band');
   if (!end || !ball.width) return;
-  const to = end.getBoundingClientRect(), below = to.top > ball.bottom || narrow.matches, A = below ? [ball.left - room.left + 6, ball.top + ball.height / 2 - room.top] : [ball.left + ball.width / 2 - room.left, ball.top + ball.height * .8 - room.top], B = [to.left - room.left + 6, to.top + to.height / 2 - room.top];
+  const to = end.getBoundingClientRect(), below = narrow.matches, A = below ? [ball.left - room.left + 6, ball.top + ball.height / 2 - room.top] : [ball.left + ball.width / 2 - room.left, ball.top + ball.height * .8 - room.top], B = [to.left - room.left + 6, to.top + to.height / 2 - room.top];
   // On a phone it hangs down the left margin. Beside a short sweater it sags across.
   // Beside a longer one it climbs the gap between the columns until it is level
   // with the wool, and only then turns in, so it can never cross the words.
   const gap = $('ledger').getBoundingClientRect().left - room.left - 26, hem = $('sweater').getBoundingClientRect().bottom - room.top;
   const legs = below ? [[A, [-50, A[1] + 10], [-50, B[1] - 10], B]]
-    : A[1] < hem + 90 ? [[A, [A[0] + 150, A[1] + 90], [B[0] - 110, B[1] + 130], B]]
+    : A[1] < hem + 90 ? [[A, [A[0] + 130, A[1] + 50], [B[0] - 120, B[1] + 70], B]]
     : [[A, [A[0] + 130, A[1] + 60], [gap, hem + (A[1] - hem) * .6], [gap, hem - 10]], [[gap, hem - 10], [gap, hem - 70], [B[0] - 70, B[1] + 20], B]];
   const heard = $('talk').getAttribute('aria-pressed') === 'true', spoken = $('auntie').classList.contains('talking'), amp = calm.matches ? 0 : heard ? 3 + level * 26 : spoken ? 5 + 4 * Math.sin(t / 90) : 0;
   let d = '';
@@ -245,13 +257,14 @@ function knit(row, before, delay) {
   requestAnimationFrame(step);
 }
 function finish(row, band, bits) {
-  sfx(row.kind === 'kept' && row.streak > 2 ? 'streak' : row.kind);
+  const first = row.kind === 'pending' && now.rows.length === 1;     // the very first row deserves a fuss
+  sfx(first ? 'kept' : row.kind === 'kept' && row.streak > 2 ? 'streak' : row.kind);
   if (bits) {
     bits.style.visibility = '';
     [...bits.children].forEach((b, i) => { const g = svgEl('g', { class: row.kind === 'excuse' ? 'spool' : 'pop' }); g.style.animationDelay = `${i * 70}ms`; b.replaceWith(g); g.append(b); });
   }
   if (row.kind === 'broken') { $('sweater').classList.add('horror'); setTimeout(() => $('sweater').classList.remove('horror'), 900); }
-  if (row.kind === 'kept') {
+  if (row.kind === 'kept' || first) {
     const glow = svgEl('g', { 'pointer-events': 'none' });
     glow.append(svgEl('path', { d: 'M0 0h50l-28 99h-50z', fill: '#fff', opacity: .45, class: 'shine' }));
     for (let i = 0; i < 11; i++) { const s = svgEl('g', { transform: `translate(${25 + i * 48} ${18 + (i * 37) % 66})` }), p = svgEl('path', { d: 'M0-15L4-4 15 0 4 4 0 15-4 4-15 0-4-4z', fill: '#fff3c4', class: 'spark' }); p.style.animationDelay = `${i * 80}ms`; s.append(p); glow.append(s); }
@@ -303,7 +316,7 @@ function openStory(id, from) {
   $('storySaid').textContent = r.comment ? `“${r.comment}”` : 'Auntie knitted this one before she started keeping notes.';
   $('older').disabled = storyAt === 0; $('newer').disabled = storyAt === now.rows.length - 1;
   $('storyDo').hidden = !open; if (open) $('storyDo').querySelector('.quick').replaceChildren(...answers(p, now.today));
-  $('wrong').onclick = () => { $('story').close(); draft(`You wrote down "${p.text}, ${p.due === now.today ? 'today' : nice(p.due)}" wrong. I said `); };
+  $('wrong').onclick = () => { $('story').close(); amend(p); };
   if ($('story').open) { $('story').scrollTop = 0; return; }
   $('story').showModal();
   // It opens out of the row you touched.
@@ -317,7 +330,7 @@ $('storyClose').onclick = () => $('story').close(); $('speechClose').onclick = (
 $('speech').onclose = () => hush();
 
 const SAID = { added: c => `${c.slot === 0 && c.sweater ? 'Your sweater is full, so she cast on a new one' : 'New row started'}: ${c.text}, due ${nice(c.due)}`, already: c => `Already on her list: ${c.text}`, kept: c => `Kept: ${c.text}`, broken: c => `Broken: ${c.text}`, postponed: c => `Moved to ${nice(c.due)}: ${c.text}`, corrected: c => `Corrected: ${c.text}, due ${nice(c.due)}`, forgotten: c => `Taken off the list: ${c.text}`, full: () => 'Her notebook is full' };
-function showChanges(list = []) { $('changes').replaceChildren(...list.map(c => el('li', c.type === 'broken' ? 'bad' : c.type === 'postponed' ? 'slip' : '', SAID[c.type](c)))); }
+function showChanges(list = []) { $('changes').replaceChildren(...list.map(c => el('li', c.type === 'broken' ? 'bad' : c.type === 'postponed' ? 'slip' : 'good', SAID[c.type](c)))); }
 
 let lastSaid = null;
 $('again').onclick = () => { wake(); say(lastSaid); };
@@ -329,6 +342,11 @@ function show(m) {
   lastSaid = m.id && !m.toast && !m.id.startsWith('quick-') ? m : null; $('again').hidden = !lastSaid;
   $('caption').classList.remove('pending'); $('caption').textContent = words = m.toast ? 'I gave a toast in your honour, dear. There was barely a dry eye.' : m.text;
 }
+// The brass plate under her chair says what she is doing, or how she feels about you.
+const PLATE = { cheerful: 'Delighted', proud: 'Proud of you', smug: 'Knew it', suspicious: 'Suspicious', scandalized: 'Scandalized', disappointed: 'Disappointed', gentle: 'All heart' };
+const plate = () => { const a = $('auntie'), c = a.classList; $('plate').textContent = c.contains('listening') ? 'All ears' : c.contains('talking') ? 'Speaking' : c.contains('thinking') ? 'Thinking' : PLATE[a.dataset.mood] || PLATE.cheerful; };
+new MutationObserver(plate).observe($('auntie'), { attributes: true, attributeFilter: ['class', 'data-mood'] }); plate();
+$('shh').onclick = () => { hush(); $('again').hidden = !lastSaid; };
 let speaking = 0, reveal = null;                        // only the newest line may play
 const hush = () => { speaking++; reveal?.(); player.pause(); $('auntie').classList.remove('talking'); };
 const clip = async (id, n) => {
@@ -422,20 +440,21 @@ $('talk').onclick = async () => {
   try {
     ears = new AudioContext(); const meter = ears.createAnalyser(), wave = new Uint8Array(meter.fftSize = 512);
     ears.createMediaStreamSource(stream).connect(meter);
-    beat = setInterval(() => { meter.getByteTimeDomainData(wave); level = Math.min(1, Math.max(...wave.map(v => Math.abs(v - 128))) / 50); $('talk').style.setProperty('--level', level.toFixed(2)); }, 80);
+    beat = setInterval(() => { meter.getByteTimeDomainData(wave); level = Math.min(1, Math.max(...wave.map(v => Math.abs(v - 128))) / 50); for (const id of ['talk', 'auntie']) $(id).style.setProperty('--level', level.toFixed(2)); }, 80);
   } catch {}                                          // the meter is a nicety; recording is not
-  const limit = setTimeout(() => recorder.state === 'recording' && recorder.stop(), 60000);
+  const limit = setTimeout(() => recorder.state === 'recording' && recorder.stop(), 60000), began = Date.now();
+  const tell = () => { const t = Math.floor((Date.now() - began) / 1000); $('clock').textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; }, ticking = setInterval(tell, 500); tell();
   let dropped = false; const stopKey = e => { if (e.key === 'Escape') $('cancel').click(); };
   $('cancel').onclick = () => { dropped = true; recorder.stop(); }; addEventListener('keydown', stopKey);
   recorder.onstop = () => {
     $('cancel').hidden = true; $('type').hidden = false; removeEventListener('keydown', stopKey);
-    clearTimeout(limit); clearInterval(beat); ears?.close(); stream.getTracks().forEach(t => t.stop());
+    clearTimeout(limit); clearInterval(beat); clearInterval(ticking); $('clock').hidden = true; $('auntie').classList.remove('listening'); ears?.close(); stream.getTracks().forEach(t => t.stop());
     level = 0; $('dock').classList.remove('live'); $('talk').setAttribute('aria-pressed', 'false'); 
     if (dropped) { unwait(); $('talkLabel').textContent = 'Tap to talk'; $('talk').focus({ preventScroll: true }); return; }
     const type = recorder.mimeType || 'audio/webm';
     turn(() => api('voice', { method: 'POST', headers: { 'content-type': type }, body: new Blob(chunks, { type }) }), 'Listening back to you...').then(react);
   };
-  recorder.start(); $('talk').setAttribute('aria-pressed', 'true'); $('talkLabel').textContent = 'Tap when done'; $('cancel').hidden = false; $('type').hidden = true; $('dock').classList.add('live'); $('confirm').hidden = true; wait("I'm listening, dear. Take your time."); sway();
+  recorder.start(); $('talk').setAttribute('aria-pressed', 'true'); $('talkLabel').textContent = 'Tap when done'; $('cancel').hidden = false; $('type').hidden = true; $('dock').classList.add('live'); $('confirm').hidden = true; $('clock').hidden = false; $('auntie').classList.add('listening'); wait("I'm listening, dear. Take your time."); sway();
 };
 $('voicemail').onclick = async () => { wake(); const m = unread[0]; say(m); try { await render(await post('read', { id: m.id })); } catch (e) { $('error').textContent = e.message; } };
 $('yes').onclick = () => { wake(); tell({ text: 'yes' }); };
@@ -524,7 +543,7 @@ $('reset').onclick = async () => {
 // On a phone, a smaller ball of yarn follows you down the page.
 $('dock').onclick = () => $('talk').click();
 new IntersectionObserver(([e]) => { $('dock').hidden = $('room').hidden || !narrow.matches || e.isIntersecting; }).observe($('talk'));
-$('hints').onclick = e => { if (e.target.tagName === 'BUTTON') draft(e.target.textContent); };
+$('hints').onclick = e => { if (e.target.tagName === 'BUTTON' && e.target.id !== 'watch') draft(e.target.textContent); };
 let lastToast;
 $('toast').onclick = async () => {
   wake(); const r = await turn(() => post('toast'), 'Auntie is pouring a sherry...', true);
@@ -540,7 +559,8 @@ const VERDICTS = [[0, 'An angel. Auntie is suspicious.'], [1, 'Nearly respectabl
 // Auntie as she looks right now, for the share card.
 async function portrait() {
   const live = $('auntie').querySelector('.portrait'), copy = live.cloneNode(true), a = [...live.querySelectorAll('*')], b = [...copy.querySelectorAll('*')];
-  a.forEach((e, i) => { if (getComputedStyle(e).display === 'none') b[i].remove(); });
+  const keep = ['stroke', 'strokeWidth', 'strokeLinejoin', 'paintOrder', 'transform', 'transformOrigin', 'transformBox', 'fill', 'opacity'];
+  a.forEach((e, i) => { const c = getComputedStyle(e); if (c.display === 'none') b[i].remove(); else for (const k of keep) b[i].style[k] = c[k]; });
   copy.setAttribute('width', 640); copy.setAttribute('height', 600); copy.setAttribute('xmlns', NS);
   const img = new Image(); img.src = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copy)], { type: 'image/svg+xml' })); await img.decode(); return img;
 }
@@ -552,13 +572,15 @@ $('save').onclick = async () => {
     const img = new Image(); img.src = URL.createObjectURL(new Blob([text.replace('<svg ', `<svg width="${w}" height="${h}" `)], { type: 'image/svg+xml' }));
     await img.decode(); await Promise.all(['90px "Bagel Fat One"', '700 40px "Atkinson Hyperlegible"'].map(f => document.fonts.load(f))).catch(() => {});
     const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 1080; c.height = 1350;
-    x.fillStyle = '#123b30'; x.fillRect(0, 0, 1080, 1350); x.fillStyle = '#174a3c'; for (let i = 0; i < 1080; i += 80) x.fillRect(i, 0, 40, 1350);
+    const sky = x.createLinearGradient(0, 0, 0, 1350); [[0, '#fffaf0'], [.3, '#dcdcff'], [.68, '#b3aff3'], [.88, '#e3bfe0'], [1, '#ffcdb0']].forEach(([at, c]) => sky.addColorStop(at, c)); x.fillStyle = sky; x.fillRect(0, 0, 1080, 1350);
+    x.fillStyle = '#ffffffcc'; for (let i = 0; i < 70; i++) { x.beginPath(); x.arc((i * 397) % 1080, (i * 613) % 1350, 3 + i % 6, 0, 7); x.fill(); }
     const write = (t, y, font, color) => { x.font = font; x.fillStyle = color; x.textAlign = 'center'; x.fillText(t, 540, y, 980); };
     const big = '"Bagel Fat One",Georgia,serif', small = '"Atkinson Hyperlegible",Verdana,sans-serif';
-    write('Knitted by Auntie Tinsel', 116, `78px ${big}`, '#f8edd8');
+    write('Knitted by Auntie Tinsel', 116, `78px ${big}`, '#b3263a');
     const k = Math.min(1060 / w, 800 / h); x.drawImage(img, 540 - w * k / 2, 150 + (800 - h * k) / 2, w * k, h * k);
     x.drawImage(await portrait(), 40, 962, 370, 347);
     x.fillStyle = '#f8edd8'; x.beginPath(); x.roundRect(430, 990, 600, 290, 32); x.fill(); x.beginPath(); x.moveTo(432, 1110); x.lineTo(396, 1135); x.lineTo(432, 1160); x.fill();
+    x.strokeStyle = '#1c1440'; x.lineWidth = 5; x.lineJoin = 'round'; x.beginPath(); x.roundRect(430, 990, 600, 290, 32); x.stroke();
     const { kept, broken, excuse } = s.counts;
     const said = (t, y, font, color) => { x.font = font; x.fillStyle = color; x.textAlign = 'center'; x.fillText(t, 730, y, 550); }, done = kept + broken + excuse;
     said(done ? `${s.ugliness}% ugly` : 'Barely begun', 1100, `92px ${big}`, '#b3263a');

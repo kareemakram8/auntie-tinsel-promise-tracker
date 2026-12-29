@@ -24,9 +24,11 @@ your voice -> web page -> Sprite (Node server, no dependencies)
 - **Checks the model's work.** The model can only propose changes. `lib/store.js` validates each one, and if none is accepted she says so instead of pretending.
 - **Asks when she mishears.** Unclear audio or odd sentences are held for you to correct, and nothing is saved until you do.
 - **Checks out loud.** "Did you mean you'll call your brother?" You can just answer yes or no.
-- **Knits what it was about.** A run becomes running shoes, a call becomes a phone. Break it and they tumble upside down through the neon.
+- **Knits what it was about.** A run becomes running shoes, a call becomes a phone. Break it and they turn up crooked in the neon.
+- **Five promises to a sweater.** The sixth starts a new one in new colours, and you can look back at them all.
+- **Shows how she feels.** Seven moods, plus a hand to her ear while you talk and a finger in the air while she does.
 - **Lets you pick her voice.** Four Deepgram voices, with samples.
-- **Never lets a repeat slide.** Break the same promise twice, or reuse an excuse, and she knits AGAIN into the row. Three kept in a row earn gold thread.
+- **Never lets a repeat slide.** Break the same promise twice, or reuse an excuse, and she knits AGAIN into the row. Three kept in a row earn gold stars.
 - **Notices patterns.** Streaks, repeated excuses and repeat offences are worked out from her records, not guessed.
 - **Tells the story of every row.** Tap one to see the promise, dates, excuses and what she said.
 - **Gives a Christmas toast.** She sums up your last seven days. The numbers are counted by code, not by the model.
