@@ -170,8 +170,8 @@ const look = r => `${r.kind}:${r.slips || 0}`;
 async function renderSweater(s) {
   const sign = shown + JSON.stringify(s.rows.map(r => [r.id, look(r), r.text]));
   if (drawn?.sign === sign) return;
-  let svg = s.svg;                                      // the made-up week brings its own
-  if (!svg) { const res = await fetch('/api/sweater.svg?n=' + shown); if (!res.ok) return; svg = await res.text(); }
+  const wanted = shown; let svg = s.svg;                                      // the made-up week brings its own
+  if (!svg) { const res = await fetch('/api/sweater.svg?n=' + shown); if (!res.ok) return; svg = await res.text(); if (wanted !== shown) return; }   // you moved on while it was being drawn
   $('sweater').innerHTML = svg;            // our own server-drawn SVG, text escaped there
   const next = { sign, sweater: shown, rows: new Map(), cutAt: new Map(), at: [] };
   $('sweater').querySelectorAll('.band').forEach(b => { next.at.push(b.innerHTML); if (b.dataset.row) { next.rows.set(b.dataset.row, b.innerHTML); next.cutAt.set(b.dataset.row, Number(b.dataset.swatch)); } });
