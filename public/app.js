@@ -193,7 +193,8 @@ let awake = false;
 function wake() { if (awake) return; awake = true; player.src = SILENCE; player.play().catch(() => {}); }
 
 let lastHeard = '';
-function fix(text, note, calm) { $('heard').textContent = note; $('misheard').hidden = true; $('text').value = text; if (!calm) setTimeout(() => $('text').focus()); }
+let asked = '';
+function fix(text, note) { $('heard').textContent = note; $('misheard').hidden = true; $('text').value = text; setTimeout(() => $('text').focus()); }
 async function turn(fn, label = 'Auntie is thinking...') {
   if (busy) return;
   busy = true; $('talkLabel').textContent = label; $('room').setAttribute('aria-busy', 'true'); showChanges(); $('confirm').hidden = true; $('error').textContent = ''; $('auntie').classList.add('thinking');
@@ -203,8 +204,9 @@ async function turn(fn, label = 'Auntie is thinking...') {
     if (r?.unsure) {
       if (r.message) say(r.message);
       if (r.state) now = r.state;
-      const odd = r.doubts?.length ? ` I wasn't sure about "${r.doubts.join('", "')}".` : '';
-      fix(r.heard, `Nothing is written down yet.${odd} Say "yes", fix the words below, or say it again.`, true); $('confirm').hidden = false;
+      asked = r.heard;                                 // nothing is saved until you answer
+      $('heard').textContent = `Did you say: "${asked}"`; $('misheard').hidden = true; $('text').value = '';
+      $('confirm').hidden = false;
       return r;
     }
     if (r?.changes) { showChanges(r.changes); $('text').value = ''; }
@@ -251,8 +253,8 @@ $('talk').onclick = async () => {
   recorder.start(); $('talk').setAttribute('aria-pressed', 'true'); $('talkLabel').textContent = 'Tap when done';
 };
 $('voicemail').onclick = async () => { wake(); const m = unread[0]; say(m); try { await render(await post('read', { id: m.id })); } catch (e) { $('error').textContent = e.message; } };
-$('yes').onclick = () => { wake(); const text = $('text').value.trim(); if (text) turn(() => post('say', { text })); };
-$('no').onclick = () => { hush(); $('confirm').hidden = true; $('text').focus(); };
+$('yes').onclick = () => { wake(); turn(() => post('say', { text: 'yes' })); };
+$('no').onclick = () => { hush(); $('confirm').hidden = true; fix(asked, 'Type what you really said, then press Tell her. Or tap the yarn and say it again.'); };
 $('misheard').onclick = () => { hush(); const said = lastHeard; turn(async () => { const r = await post('undo'); show({ mood: 'gentle', text: 'Oh! My hearing aid was whistling. What did you really say, dear?' }); return r; }).then(r => { if (r) fix(said, 'Taken back. Correct it below, then press Tell her.'); }); };
 $('call').onclick = () => { wake(); turn(async () => { const r = await post('nag'); if (!r.message) $('error').textContent = 'Nothing new to nag you about. She is almost disappointed.'; return { state: r.state }; }, 'Auntie is dialling...'); };
 $('skip').onclick = () => turn(async () => { await render(await post('skip-day')); return { state: (await post('nag')).state }; }, 'Turning the calendar...');

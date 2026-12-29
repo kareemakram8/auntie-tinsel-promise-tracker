@@ -53,7 +53,7 @@ Round 1: no visible row for a new promise, double rows after postponing, double 
 | Suite | Result |
 | --- | --- |
 | Automated (`npm test`) | 33 of 33 passed |
-| Browser, Chromium, desktop and phone size | 42 of 42 passed |
+| Browser, Chromium, desktop and phone size | 43 of 43 passed |
 | Setup with stand-in tools and an old server still running | Passed, waited for the new version |
 | Interruption test with the fix removed | Failed, as it should |
 

@@ -43,7 +43,9 @@ export function createServer(cfg) {
   const spend = () => { if (!store.spend(cfg.dailyLimit)) throw new Oops(429, "Auntie has talked herself hoarse for today. She'll be back tomorrow."); };
 
   // Asks out loud, and remembers what a "yes" would mean.
-  const check = (text, message, doubts = []) => {
+  const check = (text, message, doubts = [], heard) => {
+    // Demo mode only, on your own Sprite: why she asked, to help tune her ears.
+    if (cfg.demo && heard) console.log(`${new Date().toISOString()} asked because of ${heard.unsure ? 'unclear audio' : 'an odd sentence'}. First ear: "${heard.text}". Second ear: "${heard.also || 'same'}". Unsure of: ${doubts.join(', ') || 'nothing'}. Guess: "${text}"`);
     warm(message);
     before = null; held = { text, at: Date.now() };
     return { unsure: true, heard: text, doubts, message, state: state() };
@@ -60,7 +62,7 @@ export function createServer(cfg) {
   const converse = async (text, heard) => {
     held = null;
     const was = store.read(), out = await hear(cfg, store, text, heard);
-    if (out.unclear) return check(out.guess || text, out.message, heard?.doubts);
+    if (out.unclear) return check(out.guess || text, out.message, heard?.doubts, heard);
     before = { was, last: out.message.id }; warm(out.message);
     return { ...out, heard: text, state: state() };
   };
