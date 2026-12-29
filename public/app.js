@@ -8,13 +8,19 @@ async function api(path, opts = {}) {
   const res = await fetch('/api/' + path, { ...opts, headers: { 'x-auntie': '1', ...opts.headers } })
     .catch(() => { throw new Error("I can't reach Auntie. Check your connection, then try again."); });
   const data = await res.json().catch(() => ({}));
-  if (res.status === 401 && path !== 'login') showDoor();
+  if (res.status === 401 && path !== 'login') showDoor(true);
   if (!res.ok) throw new Error(data.error || 'Something went wrong. Try again.');
   return data;
 }
 const post = (path, data) => api(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data || {}) });
 
-function showDoor() { $('room').hidden = true; document.body.classList.add('atdoor'); $('door').hidden = false; $('code').focus(); }
+// The front door is the landing page. `ask` opens the passcode straight away.
+function showDoor(ask = false) {
+  $('room').hidden = true; $('door').hidden = false; $('dock').hidden = true; document.title = 'Auntie Tinsel'; remember(false); welcome();
+  if (ask === true && !$('knockbox').open) { $('knockbox').showModal(); $('code').focus(); }
+}
+// Only remembers that this browser was let in, so the right page shows without a flash.
+function remember(on) { try { on ? localStorage.setItem('auntie-in', '1') : localStorage.removeItem('auntie-in'); } catch {} }
 const nice = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -25,7 +31,7 @@ async function render(s) {
   // The server was updated while this page was open: load the matching page.
   if (now && now.build !== s.build && !telling) return location.reload();
   now = s;
-  $('door').hidden = true; $('room').hidden = false; document.body.classList.remove('atdoor');
+  $('door').hidden = true; $('room').hidden = false; if (!telling) remember(true);
   $('day').textContent = nice(s.today);
   ribbon(s);
   pickSweater(s);
@@ -192,12 +198,18 @@ async function patch(box, id, w, times) {
     if (box.dataset.row === id) box.innerHTML = cut(s.band, s.bits, w, times, w < 500 ? Math.min(560 - w, s.at) : 0);
   } catch { scraps.delete(id); }                       // plain wool is fine
 }
+// Pieces of the made-up sample sweater, one for each thing that can happen to a promise.
+let sampleDoc = null;
+async function sample(kind, w) {
+  const doc = await (sampleDoc ??= fetch('/sample.svg').then(r => r.text()).then(t => new DOMParser().parseFromString(t, 'image/svg+xml')).catch(e => { sampleDoc = null; throw e; }));
+  const band = [...doc.querySelectorAll(`.band[data-kind="${kind === 'again' ? 'broken' : kind}"]`)].at(kind === 'again' ? -1 : 0);
+  return cut(band.innerHTML, doc.querySelector(`.bits[data-for="${band.dataset.row}"]`)?.innerHTML, w, 1, Math.min(560 - w, Number(band.dataset.swatch) || 0));
+}
 let legendDone = false;
 async function legend() {
   if (legendDone) return; legendDone = true;
   try {
-    const doc = new DOMParser().parseFromString(await (await fetch('/sample.svg')).text(), 'image/svg+xml'), get = (sel) => doc.querySelector(sel)?.innerHTML, from = id => Math.min(340, Number(doc.querySelector(`.band[data-row="${id}"]`)?.dataset.swatch) || 0);
-    document.querySelector('#legend ul').replaceChildren(...[['s0', 'Keep it'], ['s3', 'Postpone it'], ['s1', 'Break it']].map(([id, word]) => { const li = el('li'); li.innerHTML = cut(get(`.band[data-row="${id}"]`), get(`.bits[data-for="${id}"]`), 220, 1, from(id)); li.append(el('b', '', word)); return li; }));
+    document.querySelector('#legend ul').replaceChildren(...await Promise.all([['kept', 'Keep it'], ['excuse', 'Postpone it'], ['broken', 'Break it']].map(async ([kind, word]) => { const li = el('li'); li.innerHTML = await sample(kind, 220); li.append(el('b', '', word)); return li; })));
   } catch { legendDone = false; }
 }
 
@@ -417,9 +429,28 @@ async function turn(fn, label = 'Auntie is thinking...', quiet = false) {
   finally { busy = false; $('talkLabel').textContent = 'Tap to talk'; $('room').classList.remove('working'); $('room').removeAttribute('aria-busy'); if (!reveal) $('auntie').classList.remove('thinking'); document.querySelectorAll('#room button').forEach(b => { b.disabled = false; }); }
 }
 
+// ---- The landing page
+const REACTS = { kept: ['proud', 'You did! Now that deserves a row of little telephones.'], excuse: ['suspicious', 'I am moving it, dear, but I am also raising an eyebrow.'], broken: ['scandalized', 'Right. Fetch me the neon yarn, and the googly eyes.'], again: ['disappointed', 'The wind. Again. Do you know, I believe I can spell that.'] };
+let welcomed = false;
+function welcome() {
+  if (welcomed) return; welcomed = true;
+  for (const id of ['heroFace', 'tryFace']) { const f = $('auntie').querySelector('.portrait').cloneNode(true); f.setAttribute('aria-label', 'Auntie Tinsel in her armchair, knitting'); $(id).replaceChildren(f); }
+  $('door').querySelectorAll('[data-knit]').forEach(async box => { try { box.innerHTML = await sample(box.dataset.knit, box.parentNode.classList.contains('three') ? 110 : 560); } catch {} });
+  answer('kept');
+}
+async function answer(kind) {
+  const [mood, line] = REACTS[kind]; $('tryFace').dataset.mood = mood; $('tryPlate').textContent = PLATE[mood]; $('tryLine').textContent = line;
+  $('door').querySelectorAll('[data-say]').forEach(b => b.setAttribute('aria-pressed', b.dataset.say === kind));
+  try { $('tryKnit').innerHTML = await sample(kind, 560); } catch {}
+}
+$('door').addEventListener('click', e => { const b = e.target.closest('[data-say]'); if (b) answer(b.dataset.say); });
+// Meet Auntie: straight in if this browser already knows the passcode, otherwise she asks.
+document.querySelectorAll('[data-meet]').forEach(b => { b.onclick = async () => { try { await start(true); } catch (e) { showDoor(true); $('doorError').textContent = e.message; } }; });
+document.querySelectorAll('[data-watch]').forEach(b => { b.onclick = () => { $('knockbox').close(); tellStory(Number(b.dataset.watch)); }; });
+$('knockClose').onclick = () => $('knockbox').close(); $('welcome').onclick = () => { hush(); showDoor(); remember(true); scrollTo(0, 0); };
 $('knock').onsubmit = async e => {
   e.preventDefault(); $('doorError').textContent = '';
-  try { await post('login', { passcode: $('code').value }); $('code').value = ''; await start(); } catch (err) { $('doorError').textContent = err.message; }
+  try { await post('login', { passcode: $('code').value }); $('code').value = ''; $('knockbox').close(); await start(); scrollTo(0, 0); } catch (err) { $('doorError').textContent = err.message; }
 };
 $('type').onsubmit = async e => {
   e.preventDefault(); wake();
@@ -479,16 +510,16 @@ $('practise').onclick = () => turn(async () => ({ state: await practise(true) })
 
 // ---- A made-up week, for anyone deciding whether to let her in.
 let telling = null;
-async function tellStory() {
+async function tellStory(from = 0) {
   if (busy || telling) return; wake();
-  let tale; try { const res = await fetch('/story.json'); if (!res.ok) throw 0; tale = await res.json(); } catch { ($('room').hidden ? $('doorError') : $('error')).textContent = 'The story would not load. Try again.'; return; }
-  const me = telling = { label: 'How it works', over: false, home: !$('room').hidden, next: () => {} };
+  let tale; try { const res = await fetch('/story.json'); if (!res.ok) throw 0; tale = await res.json(); } catch { if ($('room').hidden) showDoor(true); ($('room').hidden ? $('doorError') : $('error')).textContent = 'The story would not load. Try again.'; return; }
+  const me = telling = { label: 'How it works', over: false, home: !$('room').hidden, back: scrollY, next: () => {} };
   const nap = ms => new Promise(ok => { const t = setTimeout(ok, ms); me.next = () => { clearTimeout(t); ok(); }; });
   document.body.classList.add('story'); $('drawer').open = false; $('chat').inert = $('ledger').inert = $('wardrobe').inert = true;
   now = null; drawn = null; showChanges(); $('heard').textContent = ''; $('error').textContent = ''; $('confirm').hidden = true; $('misheard').hidden = true;
-  show({ mood: 'cheerful', text: '' }); await render(tale.first); scrollTo(0, 0); $('ribbonNext').focus({ preventScroll: true });
+  show({ mood: 'cheerful', text: '' }); await render(from ? tale.steps[from - 1].state : tale.first); scrollTo(0, 0); $('ribbonNext').focus({ preventScroll: true });
   for (const [i, s] of tale.steps.entries()) {
-    if (telling !== me) return;
+    if (telling !== me) return; if (i < from) continue;
     me.label = s.label; me.over = i === tale.steps.length - 1; ribbon(tale.first); showChanges();
     $('heard').textContent = s.you ? `You say: ${s.you}` : s.voicemail ? 'She leaves a voicemail:' : '';
     if (s.you) { wait('Listening...'); await nap(1500); if (telling !== me) return; }
@@ -500,11 +531,11 @@ async function tellStory() {
 }
 $('ribbonNext').onclick = () => { hush(); telling?.next(); };
 async function endStory() {
-  const home = telling?.home; telling = null; hush(); document.body.classList.remove('story');
+  const home = telling?.home, back = telling?.back || 0; telling = null; hush(); document.body.classList.remove('story');
   $('chat').inert = $('ledger').inert = $('wardrobe').inert = false; $('ribbon').hidden = true; now = drawn = null; lastSaid = null; showChanges(); $('heard').textContent = '';
-  if (home) return start(); $('room').hidden = true; await start().catch(showDoor);
+  if (home) return start(); showDoor(); scrollTo(0, back);
 }
-$('watchDoor').onclick = $('watch').onclick = $('replayStory').onclick = tellStory;
+$('watch').onclick = $('replayStory').onclick = () => tellStory();
 
 // ---- Hearing test: your real voice, compared word for word.
 let earLines = [], earAt = 0, earRec = null, earLog = [];
@@ -620,12 +651,14 @@ function showVoices() {
   }));
 }
 function hello() { showChanges(); $('heard').textContent = ''; $('misheard').hidden = true; show({ mood: 'cheerful', text: "There you are! Now, what are you promising me you'll do?" }); }
-async function start() {
+async function start(ask) {
   const s = await api('state');
-  if (s.locked) return showDoor();
+  if (s.locked) return showDoor(ask);
   await render(s);
   const last = s.messages.filter(m => m.role === 'auntie' && !m.unread).at(-1);
   last ? show(last) : hello();
 }
-start().catch(e => { if ($('door').hidden) { showDoor(); $('doorError').textContent = e.message; } });
+let knownHere = false; try { knownHere = localStorage.getItem('auntie-in') === '1'; } catch {}
+if (!knownHere) showDoor();                             // visitors see the landing page at once
+start().catch(e => { if ($('room').hidden) { showDoor(true); $('doorError').textContent = e.message; } });
 setInterval(async () => { if (!busy && !telling && !document.querySelector('dialog[open]') && recorder?.state !== 'recording' && !$('room').hidden) try { const s = await api('state'); if (s.locked) showDoor(); else await render(s); } catch {} }, 60000);

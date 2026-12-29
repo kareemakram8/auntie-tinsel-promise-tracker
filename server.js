@@ -19,7 +19,7 @@ const FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['ap
   '/bagel.woff2': ['bagel.woff2', 'font/woff2'], '/atkinson-400.woff2': ['atkinson-400.woff2', 'font/woff2'], '/atkinson-700.woff2': ['atkinson-700.woff2', 'font/woff2'] };
 const PAGE = Object.fromEntries(Object.entries(FILES).map(([url, [f, type]]) => [url, [fs.readFileSync(path.join(PUBLIC, f)), type]]));
 // A made-up sweater for the front door and the first-visit samples. Nobody's promises.
-PAGE['/sample.svg'] = [sweater([['kept', 'call my brother', 5], ['broken', 'go for a run', 24], ['kept', 'bake a cake', 9], ['excuse', 'read a book', 3], ['broken', 'go to the gym', 8]].map(([kind, text, seed], i) => ({ id: `s${i}`, kind, text, seed, note: '', day: '2026-12-25', slips: kind === 'excuse' ? 2 : 0 }))), 'image/svg+xml'];
+PAGE['/sample.svg'] = [sweater([['kept', 'call my brother', 5], ['broken', 'go for a run', 24], ['excuse', 'read a book', 3], ['broken', 'go for a run', 8, 1], ['pending', 'wrap the gifts', 2]].map(([kind, text, seed, again = 0], i) => ({ id: `s${i}`, kind, text, seed, again, note: '', day: '2026-12-25', slips: kind === 'excuse' ? 2 : 0 }))), 'image/svg+xml'];
 export const BUILD = crypto.createHash('sha256').update(['server.js', ...['lib', 'public'].flatMap(d => fs.readdirSync(path.join(ROOT, d)).sort().map(f => path.join(d, f)))].map(f => fs.readFileSync(path.join(ROOT, f))).join('\0')).digest('hex').slice(0, 10);
 class Oops extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 
