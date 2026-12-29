@@ -29,6 +29,15 @@ cd auntie-tinsel-promise-tracker
 bash setup.sh
 ```
 
+If the console gives you trouble, run it from your computer instead, with no questions asked:
+
+```
+fly sprites exec -s auntie-tinsel -- bash -l /home/sprite/auntie-tinsel-promise-tracker/setup.sh --auto
+fly sprites exec -s auntie-tinsel -- bash -l /home/sprite/auntie-tinsel-promise-tracker/setup.sh --passcode
+```
+
+The second command shows the passcode it made.
+
 Setup makes one small real call to each service, then starts her. Answer `y` to demo mode if you are recording a video.
 
 Logs: `tail -n 50 /.sprite/logs/services/auntie.log`
