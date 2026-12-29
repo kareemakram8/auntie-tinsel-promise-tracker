@@ -59,7 +59,14 @@ function pickSweater(s) {
   if (changed.length) shown = changed.at(-1).sweater;
   else if (!drawn || !s.sweaters.some(w => w.n === shown)) shown = s.sweaters.at(-1)?.n ?? 0;
 }
-const browse = step => async () => { const i = now.sweaters.findIndex(w => w.n === shown) + step; if (!now.sweaters[i]) return; shown = now.sweaters[i].n; await render(now); const b = $(step < 0 ? 'olderSweater' : 'newerSweater'); (b.disabled ? $(step < 0 ? 'newerSweater' : 'olderSweater') : b).focus({ preventScroll: true }); };
+// Changing sweaters is like sliding them along a rail: one leaves, the next swings in.
+async function swap(n, step) {
+  const box = $('sweater'), move = (frames, ms, ease) => calm.matches ? null : box.animate(frames, { duration: ms, easing: ease, fill: 'none' }).finished.catch(() => {});
+  await move([{ transform: 'none', opacity: 1 }, { transform: `translateX(${-90 * step}px) rotate(${3 * step}deg)`, opacity: 0 }], 170, 'ease-in');
+  shown = n; await render(now);
+  move([{ transform: `translateX(${90 * step}px) rotate(${-5 * step}deg)`, opacity: 0 }, { transform: `rotate(${2.4 * step}deg)`, opacity: 1, offset: .5 }, { transform: `rotate(${-1.1 * step}deg)`, offset: .78 }, { transform: 'none' }], 620, 'ease-out');
+}
+const browse = step => async () => { const i = now.sweaters.findIndex(w => w.n === shown) + step; if (!now.sweaters[i]) return; await swap(now.sweaters[i].n, step); const b = $(step < 0 ? 'olderSweater' : 'newerSweater'); (b.disabled ? $(step < 0 ? 'newerSweater' : 'olderSweater') : b).focus({ preventScroll: true }); };
 // Every sweater at once, newest first. Tap one to put it on the page.
 $('allSweaters').onclick = () => {
   const { kept, broken, excuse, pending } = now.counts, all = now.sweaters.length;
@@ -71,7 +78,7 @@ $('allSweaters').onclick = () => {
     pic.src = `/api/sweater.svg?n=${w.n}&v=${Date.now()}`; pic.alt = '';
     b.append(pic, el('b', '', `Sweater ${i + 1}`), el('span', '', done ? `${w.ugliness}% ugly` : 'Just started'), el('span', '', count(w.counts)), el('span', '', days[0] === days.at(-1) ? nice(days[0]) : `${nice(days[0])} to ${nice(days.at(-1))}`));
     if (w.n === shown) b.setAttribute('aria-current', 'true');
-    b.onclick = async () => { $('closet').close(); shown = w.n; await render(now); $('hang').scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' }); };
+    b.onclick = async () => { $('closet').close(); if (w.n !== shown) await swap(w.n, w.n > shown ? 1 : -1); $('hang').scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' }); };
     li.append(b); return li;
   }).reverse());
   $('closet').showModal(); $('closet').scrollTop = 0;
@@ -102,16 +109,19 @@ function renderPromises(s) {
     li.append(knitted, about);
     about.append(name, el('span', late ? 'when late' : 'when', dueWords(p, s.today)));
     if (p.status === 'open') {
-      const quick = el('div', 'quick');
-      const add = (label, fn) => { const b = el('button', '', label); b.className = 'quiet'; b.setAttribute('aria-label', `${label}: ${p.text}`); b.onclick = fn; quick.append(b); };
-      add('Did it', () => { wake(); tell({ text: `I did it: ${p.text}.`, act: { id: p.id, outcome: 'kept' } }); });
-      add("Didn't", () => draft(`I didn't ${p.text} because `, { id: p.id, outcome: 'broken' }));
-      add('Later', () => { const d = after(p.due > s.today ? p.due : s.today); draft(`I'll ${p.text} ${d === after(s.today) ? 'tomorrow' : `on ${nice(d)}`} instead because `, { id: p.id, outcome: 'later', due: d }); });
+      const quick = el('div', 'quick'); quick.append(...answers(p, s.today, label => `${label}: ${p.text}`));
       about.append(quick);
     }
     return li;
   }));
   if (!items.length) $('promises').append(el('li', 'empty', 'Nothing yet. She finds that suspicious.'));
+}
+// The three answers she accepts, on a promise's tag and in its story.
+function answers(p, today, say = null) {
+  const add = (label, fn) => { const b = el('button', 'quiet', label); if (say) b.setAttribute('aria-label', say(label)); b.onclick = () => { if ($('story').open) $('story').close(); fn(); }; return b; };
+  return [add('Did it', () => { wake(); tell({ text: `I did it: ${p.text}.`, act: { id: p.id, outcome: 'kept' } }); }),
+    add("Didn't", () => draft(`I didn't ${p.text} because `, { id: p.id, outcome: 'broken' })),
+    add('Later', () => { const d = after(p.due > today ? p.due : today); draft(`I'll ${p.text} ${d === after(today) ? 'tomorrow' : `on ${nice(d)}`} instead because `, { id: p.id, outcome: 'later', due: d }); })];
 }
 const times = n => n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`;
 function dueWords(p, today) {
@@ -159,7 +169,7 @@ async function renderSweater(s) {
 }
 
 // A piece of one row, cut from the sweater on screen. Our own drawing, no user text in it.
-const cut = (band, bits, w, times = 1, from = 0) => band ? `<svg viewBox="${from} 0 ${w} ${81 * times}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${band}<rect x="${from}" width="${w}" height="${81 * times}" fill="url(#ply)"/>${bits || ''}${times > 1 ? `<g transform="translate(0 81)">${band}${bits || ''}</g>` : ''}</svg>` : '';
+const BAND = 99, cut = (band, bits, w, times = 1, from = 0) => band ? `<svg viewBox="${from} 0 ${w} ${BAND * times}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${band}<rect x="${from}" width="${w}" height="${BAND * times}" fill="url(#ply)"/>${bits || ''}${times > 1 ? `<g transform="translate(0 ${BAND})">${band}${bits || ''}</g>` : ''}</svg>` : '';
 const swatch = (id, w, times) => cut(drawn?.rows.get(id), drawn?.bits.get(id), w, times, w < 500 ? Math.min(560 - w, drawn?.cutAt.get(id) || 0) : 0);
 // Rows still on the sweater are cut from it. Older ones are fetched once and kept.
 const scraps = new Map();
@@ -209,7 +219,7 @@ function sway() { if (yarnOn) return; yarnOn = true; const step = t => { if (lay
 addEventListener('scroll', () => { if (!$('room').hidden && !yarnOn && !narrow.matches) layStrand(); }, { passive: true });
 new ResizeObserver(() => { if (!$('room').hidden) layStrand(); }).observe($('room'));
 
-const W = 56, H = 9, SW = 10, SH = 9, TIME = { pending: 1300, kept: 2300, broken: 2000, excuse: 1500 };
+const W = 56, H = 11, SW = 10, SH = 9, TIME = { pending: 1300, kept: 2300, broken: 2000, excuse: 1500 };
 function knit(row, before, delay) {
   const root = $('sweater').querySelector('svg'), band = root.querySelector(`.band[data-row="${row.id}"]`);
   const bits = root.querySelector(`.bits[data-for="${row.id}"]`);
@@ -243,8 +253,8 @@ function finish(row, band, bits) {
   if (row.kind === 'broken') { $('sweater').classList.add('horror'); setTimeout(() => $('sweater').classList.remove('horror'), 900); }
   if (row.kind === 'kept') {
     const glow = svgEl('g', { 'pointer-events': 'none' });
-    glow.append(svgEl('path', { d: 'M0 0h50l-24 81h-50z', fill: '#fff', opacity: .45, class: 'shine' }));
-    for (let i = 0; i < 11; i++) { const s = svgEl('g', { transform: `translate(${25 + i * 48} ${14 + (i * 37) % 56})` }), p = svgEl('path', { d: 'M0-15L4-4 15 0 4 4 0 15-4 4-15 0-4-4z', fill: '#fff3c4', class: 'spark' }); p.style.animationDelay = `${i * 80}ms`; s.append(p); glow.append(s); }
+    glow.append(svgEl('path', { d: 'M0 0h50l-28 99h-50z', fill: '#fff', opacity: .45, class: 'shine' }));
+    for (let i = 0; i < 11; i++) { const s = svgEl('g', { transform: `translate(${25 + i * 48} ${18 + (i * 37) % 66})` }), p = svgEl('path', { d: 'M0-15L4-4 15 0 4 4 0 15-4 4-15 0-4-4z', fill: '#fff3c4', class: 'spark' }); p.style.animationDelay = `${i * 80}ms`; s.append(p); glow.append(s); }
     band.append(glow); setTimeout(() => glow.remove(), 2000);
   }
 }
@@ -268,32 +278,40 @@ $('sound').onclick = () => { noisy = !noisy; try { localStorage.setItem('auntie-
 soundLabel();
 
 // ---- The story behind a row
-const STATUS = { pending: 'Waiting. She is watching.', kept: 'Kept', broken: 'Broken', excuse: 'Postponed' };
+const STATUS = { pending: 'Waiting', kept: 'Kept', broken: 'Broken', excuse: 'Postponed' };
+const FACE = { pending: 'suspicious', kept: 'proud', broken: 'scandalized', excuse: 'disappointed' };
 let storyAt = 0;
-function openStory(id) {
+function openStory(id, from) {
   storyAt = now.rows.findIndex(r => r.id === id); if (storyAt < 0) return;
-  const r = now.rows[storyAt], p = now.promises.find(p => p.id === r.promise);
-  patch($('storySwatch'), r.id, 560); $('storyTitle').textContent = r.text; $('storyStatus').textContent = STATUS[r.kind];
-  const facts = [];
-  facts.push(['Place', `Row ${r.slot + 1}${now.sweaters.length > 1 ? ` of sweater ${now.sweaters.findIndex(w => w.n === r.sweater) + 1}` : ''}`]);
+  const r = now.rows[storyAt], p = now.promises.find(p => p.id === r.promise), open = p?.status === 'open';
+  patch($('storySwatch'), r.id, 560); $('story').dataset.kind = r.kind;
+  $('storyTitle').textContent = r.text; $('storyStatus').textContent = STATUS[r.kind];
+  $('storyPlace').textContent = `Row ${r.slot + 1}${now.sweaters.length > 1 ? ` of sweater ${now.sweaters.findIndex(w => w.n === r.sweater) + 1}` : ''}`;
+  // What happened, in the order it happened.
+  const line = [], add = (day, text, kind = '') => line.push([day, text, kind]), said = e => e && e.text !== 'no excuse given' ? `You said: “${e.text}”` : 'You gave no excuse.';
   if (p) {
-    facts.push(['Made', nice(p.made)], ['Due', p.firstDue && p.firstDue !== p.due ? `${nice(p.due)} (first due ${nice(p.firstDue)})` : nice(p.due)]);
-    if (p.nags) facts.push(['Auntie asked', p.nags === 1 ? 'Once' : `${p.nags} times`]);
-    if (r.streak > 2) facts.push(['Gold thread', `${r.streak} kept in a row`]);
-    if (r.again) facts.push(['Repeat offence', Number(r.again) > 1 ? `She has heard this one ${times(Number(r.again))} before` : 'She has heard this one before']);
-    if (p.closed) facts.push([p.status === 'kept' ? 'Kept on' : 'Broken on', nice(p.closed)]);
-    const ex = p.excuses.filter(e => e.text !== 'no excuse given');
-    facts.push(['First excuse', ex.length ? `"${ex[0].text}" (${nice(ex[0].day)})` : 'None given']);
-    ex.slice(1).forEach((e, i) => facts.push([`Excuse ${i + 2}`, `"${e.text}" (${nice(e.day)})`]));
-  } else { facts.push(['Knitted', nice(r.day)]); if (r.note) facts.push(['Excuse', `"${r.note}"`]); }
-  $('storyFacts').replaceChildren(...facts.flatMap(([k, v]) => [el('dt', '', k), el('dd', '', v)]));
+    const last = p.status === 'broken' && p.excuses.at(-1)?.day === p.closed ? p.excuses.at(-1) : null;
+    add(p.made, `You promised it for ${nice(p.firstDue || p.due)}.`);
+    p.excuses.filter(e => e !== last).forEach(e => add(e.day, `You put it off. ${said(e)}`, 'excuse'));
+    if (p.nags) add('', `Auntie asked about it ${times(p.nags)}.`);
+    if (p.status === 'kept') add(p.closed, `You did it!${r.streak > 2 ? ` That made ${r.streak} kept in a row, so she knitted in gold stars.` : ''}`, 'kept');
+    if (p.status === 'broken') add(p.closed, `You didn't do it. ${said(last)}${r.again ? ` She has heard this one before${Number(r.again) > 1 ? `, ${times(Number(r.again))}` : ''}.` : ''}`, 'broken');
+    if (open) add('', `${dueWords({ ...p, slips: 0 }, now.today)}. She is watching.`, 'pending');
+  } else add(r.day, r.note ? `You said: “${r.note}”` : 'She knitted this row.', r.kind);
+  $('storyLine').replaceChildren(...line.map(([day, text, kind]) => { const li = el('li', kind); if (day) li.append(el('b', '', nice(day))); li.append(el('span', '', text)); return li; }));
+  const face = $('auntie').querySelector('.portrait').cloneNode(true); face.removeAttribute('role'); face.removeAttribute('aria-label'); $('storyFace').replaceChildren(face); $('storyFace').dataset.mood = FACE[r.kind];
   $('storySaid').textContent = r.comment ? `“${r.comment}”` : 'Auntie knitted this one before she started keeping notes.';
   $('older').disabled = storyAt === 0; $('newer').disabled = storyAt === now.rows.length - 1;
-  $('wrong').hidden = !p || p.status !== 'open'; $('wrong').onclick = () => { $('story').close(); draft(`You wrote down "${p.text}, ${p.due === now.today ? 'today' : nice(p.due)}" wrong. I said `); };
-  if (!$('story').open) $('story').showModal();
+  $('storyDo').hidden = !open; if (open) $('storyDo').querySelector('.quick').replaceChildren(...answers(p, now.today));
+  $('wrong').onclick = () => { $('story').close(); draft(`You wrote down "${p.text}, ${p.due === now.today ? 'today' : nice(p.due)}" wrong. I said `); };
+  if ($('story').open) { $('story').scrollTop = 0; return; }
+  $('story').showModal();
+  // It opens out of the row you touched.
+  const a = from?.getBoundingClientRect(), b = $('story').getBoundingClientRect();
+  if (a?.width && !calm.matches) $('story').animate([{ transform: `translate(${a.left + a.width / 2 - b.left - b.width / 2}px, ${a.top + a.height / 2 - b.top - b.height / 2}px) scale(${a.width / b.width}, ${a.height / b.height})`, opacity: .5 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: 'cubic-bezier(.2,.9,.3,1)' });
 }
-$('sweater').onclick = e => { const id = e.target.closest?.('[data-open]')?.dataset.open; if (id) openStory(id); };
-$('sweater').onkeydown = e => { const id = e.target.dataset?.open; if (id && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openStory(id); } };
+$('sweater').onclick = e => { const id = e.target.closest?.('[data-open]')?.dataset.open; if (id) openStory(id, e.target.closest('[data-open]')); };
+$('sweater').onkeydown = e => { const id = e.target.dataset?.open; if (id && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openStory(id, e.target); } };
 $('older').onclick = () => openStory(now.rows[storyAt - 1].id); $('newer').onclick = () => openStory(now.rows[storyAt + 1].id);
 $('storyClose').onclick = () => $('story').close(); $('speechClose').onclick = () => $('speech').close();
 $('speech').onclose = () => hush();
