@@ -62,7 +62,7 @@ All of these used stand-in AI and speech replies.
 ### Not executed
 
 - Round 2 on the real Sprite, with the real model and voices
-- The improved listening (two listeners) against real Deepgram. `agent-check.js` results have not been reviewed yet
+- `agent-check.js` results have not been reviewed yet
 - A real person's voice, audible playback, a real phone, Safari or Firefox
 - A real Sprite restart and the real daily schedule
 
@@ -94,7 +94,17 @@ Fixes made since:
 
 Second run on the Sprite, after those fixes: of 40, **19 right, 21 she asked first, 0 wrong**. Safe, but she asked too often. Since then, agreement between the two listeners, or a clear mention of a promise she already has, settles the doubt. 
 
-Third run on the Sprite: **23 right, 12 asked, 5 nothing written down, 0 wrong**. "I will call my brother tomorrow" was right in 19 of 20 cases, including heavy noise in three of four accents. Most remaining questions were not about hearing: she heard "I didn't go for a run. It was too windy." correctly, then asked whether it happened. That sentence is now treated as a confession, by instruction and by code. Not yet confirmed on the Sprite.
+Third run on the Sprite: **23 right, 12 asked, 5 nothing written down, 0 wrong**. "I will call my brother tomorrow" was right in 19 of 20 cases, including heavy noise in three of four accents. Most remaining questions were not about hearing: she heard "I didn't go for a run. It was too windy." correctly, then asked whether it happened. That sentence is now treated as a confession, by instruction and by code. 
+
+Fourth run on the Sprite, after that fix: **38 right, 2 asked, 0 nothing, 0 wrong**, and no needless questions. All 24 clean, fast and slow cases were right.
+
+| Run | Right | Asked | Nothing | Wrong |
+| --- | --- | --- | --- | --- |
+| 2 | 19 | 21 | 0 | 0 |
+| 3 | 23 | 12 | 5 | 0 |
+| 4 | 38 | 2 | 0 | 0 |
+
+Limits of this test: it uses synthetic voices and two sentences, and both sentences contain phrases Deepgram is told to listen for. Expect lower accuracy with real people and unusual promises.
 
 ## Still open
 
