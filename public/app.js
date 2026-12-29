@@ -74,9 +74,9 @@ function renderPromises(s) {
     if (p.status === 'open') {
       const quick = el('div', 'quick');
       const add = (label, fn) => { const b = el('button', '', label); b.className = 'quiet'; b.setAttribute('aria-label', `${label}: ${p.text}`); b.onclick = fn; quick.append(b); };
-      add('Did it', () => { wake(); turn(() => post('say', { text: `I did it: ${p.text}.` }), 'Telling Auntie...'); });
-      add("Didn't", () => draft(`I didn't ${p.text} because `));
-      add('Later', () => { const d = after(p.due > s.today ? p.due : s.today); draft(`I'll ${p.text} ${d === after(s.today) ? 'tomorrow' : `on ${nice(d)}`} instead because `); });
+      add('Did it', () => { wake(); tell({ text: `I did it: ${p.text}.`, act: { id: p.id, outcome: 'kept' } }); });
+      add("Didn't", () => draft(`I didn't ${p.text} because `, { id: p.id, outcome: 'broken' }));
+      add('Later', () => { const d = after(p.due > s.today ? p.due : s.today); draft(`I'll ${p.text} ${d === after(s.today) ? 'tomorrow' : `on ${nice(d)}`} instead because `, { id: p.id, outcome: 'later', due: d }); });
       about.append(quick);
     }
     return li;
@@ -91,7 +91,20 @@ function dueWords(p, today) {
   return due + (p.slips ? `. Postponed ${times(p.slips)}` : '');
 }
 const after = d => new Date(Date.parse(d) + 864e5).toISOString().slice(0, 10);
-function draft(text) { const t = $('text'); t.value = text; t.focus(); t.setSelectionRange(text.length, text.length); t.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' }); }
+// Buttons know exactly what happened, so the sweater moves first and she comments after.
+let intent = null;
+async function tell(payload) { const r = await turn(() => post('say', payload)); react(r); return r; }
+async function react(r) {
+  if (!r?.react) return;
+  const mine = speaking; wait('She looks up from her knitting...'); $('auntie').classList.add('thinking');
+  try {
+    const x = await post('react', { id: r.react });
+    if (x.state && !busy) await render(x.state);
+    if (mine !== speaking || busy) return;
+    if (x.message) return say(x.message); unwait();
+  } catch { if (mine === speaking && !busy) unwait(); } finally { if (mine === speaking && !reveal) $('auntie').classList.remove('thinking'); }
+}
+function draft(text, act) { intent = act ? { ...act, start: text } : null; const t = $('text'); t.value = text; t.focus(); t.setSelectionRange(text.length, text.length); t.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' }); }
 
 // ---- The sweater. The server draws it; the page animates only what changed.
 let drawn = null;                                       // what is on screen: row id -> { kind, slips, html }
@@ -336,7 +349,8 @@ $('knock').onsubmit = async e => {
 $('type').onsubmit = async e => {
   e.preventDefault(); wake();
   const text = $('text').value.trim(); if (!text) return;
-  const r = await turn(() => post('say', { text })); if (r && !r.unsure) $('text').value = '';
+  const known = intent && text.startsWith(intent.start.replace(/ because $/, '')) ? intent : null; intent = null;
+  const r = await tell(known ? { text, act: { id: known.id, outcome: known.outcome, due: known.due, excuse: text.slice(known.start.length - ' because '.length).replace(/^[\s,.;:]*(because)?\s*/i, '') } } : { text }); if (r && !r.unsure) $('text').value = '';
 };
 $('talk').onclick = async () => {
   if (recorder?.state === 'recording') { const r = recorder; setTimeout(() => r.state === 'recording' && r.stop(), 350); return; }  // keep the last word
@@ -362,12 +376,12 @@ $('talk').onclick = async () => {
     level = 0; $('dock').classList.remove('live'); $('talk').setAttribute('aria-pressed', 'false'); 
     if (dropped) { unwait(); $('talkLabel').textContent = 'Tap to talk'; $('talk').focus({ preventScroll: true }); return; }
     const type = recorder.mimeType || 'audio/webm';
-    turn(() => api('voice', { method: 'POST', headers: { 'content-type': type }, body: new Blob(chunks, { type }) }), 'Listening back to you...');
+    turn(() => api('voice', { method: 'POST', headers: { 'content-type': type }, body: new Blob(chunks, { type }) }), 'Listening back to you...').then(react);
   };
   recorder.start(); $('talk').setAttribute('aria-pressed', 'true'); $('talkLabel').textContent = 'Tap when done'; $('cancel').hidden = false; $('type').hidden = true; $('dock').classList.add('live'); $('confirm').hidden = true; wait("I'm listening, dear. Take your time."); sway();
 };
 $('voicemail').onclick = async () => { wake(); const m = unread[0]; say(m); try { await render(await post('read', { id: m.id })); } catch (e) { $('error').textContent = e.message; } };
-$('yes').onclick = () => { wake(); turn(() => post('say', { text: 'yes' })); };
+$('yes').onclick = () => { wake(); tell({ text: 'yes' }); };
 $('no').onclick = () => { hush(); $('confirm').hidden = true; fix(asked, 'Type what you really said, then press Tell her. Or tap the yarn and say it again.'); };
 $('misheard').onclick = () => { hush(); const said = lastHeard; turn(async () => { const r = await post('undo'); show({ mood: 'gentle', text: 'Oh! My hearing aid was whistling. What did you really say, dear?' }); return r; }).then(r => { if (r) fix(said, 'Taken back. Correct it below, then press Tell her.'); }); };
 $('call').onclick = () => { wake(); turn(async () => { const r = await post('nag'); if (!r.message) $('error').textContent = 'Nothing new to nag you about. She is almost disappointed.'; return { state: r.state }; }, 'Auntie is dialling...'); };

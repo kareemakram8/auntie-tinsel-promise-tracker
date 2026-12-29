@@ -366,3 +366,17 @@ test('the same promise in other words is the same promise', async () => {
   const st = new Store(dir(), 'UTC'); for (const e of ['it was raining', 'too tired']) { st.apply([{ type: 'add_promise', text: 'go for a run' }]); st.apply([{ type: 'resolve', id: st.read().promises.at(-1).id, outcome: 'broken', excuse: e }]); }
   st.apply([{ type: 'add_promise', text: 'do a run' }]); assert.match(st.patterns().join('\n'), /Every excuse so far for "do a run", oldest first: "it was raining", "too tired"/);
 });
+test('a certain outcome changes the sweater before the model is even asked', async () => {
+  const b = await brain([say('Windy, was it?')]);
+  try { await live({ openrouterBase: b.base }, async ({ c, post }) => {
+    const st = new Store(c.dataDir, c.timezone); st.apply(['run', 'read', 'cook', 'sing'].map(text => ({ type: 'add_promise', text }))); const id = t => st.read().promises.find(p => p.text === t).id;
+    let r = await post('say', { text: 'I did it: run.', act: { id: id('run'), outcome: 'kept' } }); assert.equal(b.seen.length, 0); assert.equal(r.changes[0].type, 'kept'); assert.ok(r.react && !r.message);
+    let x = await post('react', { id: r.react }); assert.equal(b.seen.length, 1); assert.match(x.message.text, /Windy/); assert.match(st.read().rows[0].comment, /Windy/); assert.equal((await post('react', { id: r.react })).message, null);
+    r = await post('undo'); assert.equal(r.state.promises[0].status, 'open'); assert.equal(r.state.messages.length, 0);            // takes back the outcome and the remark
+    r = await post('say', { text: "I didn't read because the lamp hummed", act: { id: id('read'), outcome: 'broken', excuse: 'the lamp hummed' } }); assert.equal(st.read().rows[1].note, 'the lamp hummed');
+    await post('undo'); assert.equal((await post('react', { id: r.react })).message, null); assert.equal(st.read().messages.length, 0);          // undone before she spoke
+    r = await post('say', { text: "I'll cook on Friday instead", act: { id: id('cook'), outcome: 'later', due: day(st, 2) } }); assert.equal(r.changes[0].type, 'postponed'); assert.equal(st.read().rows.length, 4);
+    const n = b.seen.length; r = await post('say', { text: "I didn't sing. My throat hurt." }); assert.equal(b.seen.length, n); assert.equal(r.changes[0].type, 'broken');  // plain words are certain too
+    r = await post('say', { text: 'hello', act: { id: 'ghost', outcome: 'kept' } }); assert.ok(r.message); assert.equal(b.seen.length, n + 1);
+  }); } finally { b.close(); }
+});

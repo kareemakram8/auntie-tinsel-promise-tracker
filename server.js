@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { loadConfig } from './lib/config.js';
 import { Store, clean } from './lib/store.js';
-import { hear, nag, toast } from './lib/auntie.js';
+import { hear, nag, toast, remark, plainly } from './lib/auntie.js';
 import { gzipSync } from 'node:zlib';
 import { story, LINES } from './lib/story.js';
 import { listen, speak, pieces, key, VOICES, SAMPLE, HEARING } from './lib/voice.js';
@@ -63,10 +63,29 @@ export function createServer(cfg) {
   const answered = text => {
     if (!held || Date.now() - held.at > 3e5) return null;
     const answer = text.toLowerCase().replace(/[^a-z' ]/g, '').trim();
-    if (/^(yes|yeah|yep|yup|correct|exactly|right|that's right|that's it)( (yes|please|auntie|dear|that's right|i did|exactly))*$/.test(answer)) return converse(held.text);
+    if (/^(yes|yeah|yep|yup|correct|exactly|right|that's right|that's it)( (yes|please|auntie|dear|that's right|i did|exactly))*$/.test(answer)) return certain(held.text) || converse(held.text);
     if (!/^(no|nope|nah)( (no|auntie|that's not right|i didn't))*$/.test(answer)) return null;
     held = null;
     return { message: store.say('auntie', 'Never mind me, then. Say it again, nice and slowly.', { mood: 'gentle' }), state: state() };
+  };
+  // Certain outcomes: from a button, or from a sentence that leaves no doubt.
+  // Nothing here waits for the model, so the sweater can move at once.
+  let owed = null;                                 // the change she still has to remark on
+  const settle = (text, action) => {
+    const was = store.read(), changes = store.apply([action]).filter(c => ['kept', 'broken', 'postponed'].includes(c.type));
+    if (!changes.length) return null;
+    held = null; const said = store.say('you', text);
+    before = { was, last: said.id }; owed = { ...changes[0], turn: said.id };
+    return { changes, heard: text, react: said.id, state: state() };
+  };
+  const certain = (text, act) => {
+    if (act && typeof act === 'object') {
+      const excuse = clean(act.excuse, 200);
+      const done = settle(text, act.outcome === 'later' ? { type: 'reschedule', id: act.id, due: act.due, excuse } : { type: 'resolve', id: act.id, outcome: act.outcome, excuse });
+      if (done) return done;
+    }
+    const fact = plainly(text, store.read().promises);
+    return fact && settle(text, { type: 'resolve', ...fact });
   };
   const converse = async (text, heard) => {
     held = null;
@@ -81,9 +100,21 @@ export function createServer(cfg) {
     'GET /api/sweater.svg': async (req, res) => send(res, 200, 'image/svg+xml', sweater(store.read().rows)),
     'GET /api/export': async (req, res) => { res.setHeader('content-disposition', 'attachment; filename="auntie-tinsel-memory.json"'); send(res, 200, 'application/json', JSON.stringify(store.read(), null, 2)); },
     'POST /api/say': async req => {
-      const text = clean(JSON.parse(await body(req, 1e4)).text, 1000);
+      const sent = JSON.parse(await body(req, 1e4)), text = clean(sent.text, 1000);
       if (!text) throw new Oops(400, 'Say something, dear.');
-      return inTurn(async () => { spend(); return answered(text) || converse(text); });
+      return inTurn(async () => { spend(); return certain(text, sent.act) || answered(text) || converse(text); });
+    },
+    // Her remark on something already settled. It runs beside other turns, so it never holds up the next one.
+    'POST /api/react': async req => {
+      const { id } = JSON.parse(await body(req, 1e3)), job = owed, st = store;
+      if (!job || job.turn !== id) return { message: null };
+      owed = null;
+      const stands = () => st === store && st.read().messages.some(m => m.id === id);
+      const message = await remark(cfg, st, job, stands);
+      if (!message) return { message: null };
+      if (before?.last === id) before.last = message.id;
+      warm(message);
+      return { message, state: state() };
     },
     'POST /api/voice': async req => {
       const type = req.headers['content-type'] || '';
@@ -97,7 +128,7 @@ export function createServer(cfg) {
         if (!text) throw new Oops(422, "I couldn't make that out. Speak up, dear.");
         const reply = answered(text);
         if (reply) return reply;
-        return converse(text, heard);
+        return (!heard.unsure && certain(text)) || converse(text, heard);
       });
     },
     // Takes back the last turn, for when she misheard. Spending is not refunded.
