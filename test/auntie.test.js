@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http';
 import { Store, validDay, dayIn, upgrade } from '../lib/store.js';
 import { spawn } from 'node:child_process';
-import { parse, nag, think, hear, toast, honest, plainToast, context, readBack } from '../lib/auntie.js';
+import { parse, nag, think, hear, toast, honest, plainToast, context, readBack, plainly } from '../lib/auntie.js';
 import { sweater, ugliness } from '../lib/sweater.js';
 import { _reset } from '../lib/gateway.js';
 import { createServer } from '../server.js';
@@ -249,7 +249,7 @@ test('small words do not trigger a question, important ones do', async () => {
 });
 test('agent check script runs every scenario', async () => {
   const { run } = await import('../agent-check.js'), b = await brain([say('Hello dear')]); const lines = [];
-  try { const r = await run(cfg({ openrouterBase: b.base }), l => lines.push(l)); assert.equal(r.n, 16); assert.ok(r.passed < r.n); assert.ok(lines.every(l => !/is not a function|not defined/.test(l)), lines.join('\n')); } finally { b.close(); }
+  try { const r = await run(cfg({ openrouterBase: b.base }), l => lines.push(l)); assert.equal(r.n, 19); assert.ok(r.passed < r.n); assert.ok(lines.every(l => !/is not a function|not defined/.test(l)), lines.join('\n')); } finally { b.close(); }
 });
 test('a promise heard by voice is always said back', async () => {
   const b = await brain([say('Lovely, dear.', [{ type: 'add_promise', text: 'call my mother', due: '' }])]), c = cfg({ openrouterBase: b.base });
@@ -285,4 +285,17 @@ test('a lost "didn\'t" and a disagreeing second listener never slip through', as
   try { let h = await ears(); assert.equal(h.also, second); await hear(c, new Store(dir(), 'UTC'), h.text, h); assert.match(asks[0], /second listener heard: "I didn't go for a run"/);
     second = 'I will go for a ride!'; assert.equal((await ears()).also, ''); second = null; assert.equal((await ears()).text, first);
     first = 'I can go for a run. It was too windy.'; h = await ears(); const out = await hear(c, st, h.text, h); assert.equal(out.unclear, true); assert.equal(st.read().promises.length, 0); } finally { gate.close(); _reset(); }
+});
+test('a plain confession is never questioned', async () => {
+  const P = [{ id: 'a', text: 'go for a run', status: 'open' }, { id: 'b', text: 'call my brother', status: 'open' }, { id: 'c', text: 'read', status: 'kept' }];
+  assert.deepEqual(plainly("I didn't go for a run. It was too windy.", P), { id: 'a', outcome: 'broken', excuse: 'It was too windy.', text: 'go for a run' });
+  assert.equal(plainly('I didn\u2019t call my brother because he was asleep', P).excuse, 'he was asleep'); assert.equal(plainly('I did it: call my brother.', P).outcome, 'kept');
+  for (const t of ["I didn't go for a run yet", "I didn't go for a run, I'll go tomorrow", "I didn't say go for a run", "I didn't go for a run or call my brother", 'I went for a run', "I didn't read", "I didn't call my mother", "Did I say I didn't go for a run?"]) assert.equal(plainly(t, P), null, t);
+  const ask = say('Did you go, or did the sofa win?'), dither = say('Did you mean you went?', [], { unclear: true });
+  for (const [answers, reply] of [[[dither, say('Windy! I am speechless.')], /speechless/], [[ask, ask], /neon yarn/]]) {
+    const b = await brain(answers), c = cfg({ openrouterBase: b.base }), st = new Store(c.dataDir, 'UTC'); st.apply([{ type: 'add_promise', text: 'go for a run' }]);
+    try { const o = await hear(c, st, "I didn't go for a run. It was too windy.", {}); assert.match(o.message.text, reply); assert.equal(st.read().promises[0].status, 'broken'); assert.equal(st.read().rows[0].note, 'It was too windy.'); assert.ok(!o.unclear); } finally { b.close(); }
+  }
+  const b = await brain([ask]), c = cfg({ openrouterBase: b.base }), st = new Store(c.dataDir, 'UTC'); st.apply([{ type: 'add_promise', text: 'go for a run' }]);
+  try { await hear(c, st, "I didn't go for a run.", { unsure: true }); assert.equal(st.read().promises[0].status, 'open'); } finally { b.close(); } // doubtful audio still waits for you
 });

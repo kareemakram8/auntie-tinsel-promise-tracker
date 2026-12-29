@@ -52,7 +52,7 @@ Round 1: no visible row for a new promise, double rows after postponing, double 
 
 | Suite | Result |
 | --- | --- |
-| Automated (`npm test`) | 30 of 30 passed |
+| Automated (`npm test`) | 31 of 31 passed |
 | Browser, Chromium, desktop and phone size | 42 of 42 passed |
 | Setup with stand-in tools and an old server still running | Passed, waited for the new version |
 | Interruption test with the fix removed | Failed, as it should |
@@ -92,7 +92,9 @@ Fixes made since:
 - When audio is doubtful, code blocks any change until you confirm.
 - The test now checks what she would write down, not only the words.
 
-Second run on the Sprite, after those fixes: of 40, **19 right, 21 she asked first, 0 wrong**. Safe, but she asked too often. Since then, agreement between the two listeners, or a clear mention of a promise she already has, settles the doubt. That tuning is not yet confirmed on the Sprite.
+Second run on the Sprite, after those fixes: of 40, **19 right, 21 she asked first, 0 wrong**. Safe, but she asked too often. Since then, agreement between the two listeners, or a clear mention of a promise she already has, settles the doubt. 
+
+Third run on the Sprite: **23 right, 12 asked, 5 nothing written down, 0 wrong**. "I will call my brother tomorrow" was right in 19 of 20 cases, including heavy noise in three of four accents. Most remaining questions were not about hearing: she heard "I didn't go for a run. It was too windy." correctly, then asked whether it happened. That sentence is now treated as a confession, by instruction and by code. Not yet confirmed on the Sprite.
 
 ## Still open
 

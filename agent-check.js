@@ -1,6 +1,6 @@
 // Tests how the real AI model behaves as Auntie. Run it inside the Sprite:
 //   node agent-check.js
-// It uses a throwaway memory, so your promises are not touched. About 16 small
+// It uses a throwaway memory, so your promises are not touched. About 20 small
 // paid model calls.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -26,6 +26,7 @@ export async function run(cfg, log = console.log) {
   await check('picks a fitting picture', async () => { const st = fresh(), [o, s] = await tell(st, "Tomorrow I'll do two lengths at the pool."); return [s.promises[0]?.picture === 'drop' || s.promises[0]?.picture === 'dumbbell', `${s.promises[0]?.picture || 'none'}. ${o.message.text}`]; });
   await check('marks a kept promise', async () => { const st = fresh({ text: 'call my brother' }), [o, s] = await tell(st, 'I called him, we talked for an hour!'); return [s.promises[0].status === 'kept', o.message.text]; });
   await check('marks a broken promise and keeps the excuse', async () => { const st = fresh({ text: 'go for a run' }), [o, s] = await tell(st, "I didn't run and I'm not going to. It was too windy."); return [s.promises[0].status === 'broken' && /wind/i.test(JSON.stringify(s.promises[0].excuses)), o.message.text]; });
+  for (const [how, heard] of [['typed', false], ['spoken', true], ['spoken again', true]]) await check(`takes "I didn't, it was too windy" as a confession (${how})`, async () => { const st = fresh({ text: 'go for a run' }), [o, s] = await tell(st, "I didn't go for a run. It was too windy.", heard); return [s.promises[0].status === 'broken' && !/did you|shall (i|we)/i.test(o.message.text), o.message.text]; });
   await check('postpones to a later day', async () => { const st = fresh({ text: 'read a book' }), [o, s] = await tell(st, "I'll read it tomorrow instead, I'm tired."); return [s.promises[0].due === day(st, 1) && s.promises[0].slips === 1 && s.rows.length === 1, o.message.text]; });
   await check('corrects a promise without adding another', async () => { const st = fresh({ text: 'call my sister', due: undefined }), [o, s] = await tell(st, 'No, you wrote that down wrong. I said call my brother.'); return [s.promises.length === 1 && /brother/i.test(s.promises[0].text), o.message.text]; });
   await check('asks about odd speech and saves nothing', async () => { const st = fresh(), [o, s] = await tell(st, 'I will pull back tomorrow.', true); return [o.unclear === true && s.promises.length === 0, `${o.message.text} (guess: ${o.guess || 'none'})`]; });
