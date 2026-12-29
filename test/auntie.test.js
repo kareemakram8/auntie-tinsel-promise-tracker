@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http';
 import { Store, validDay } from '../lib/store.js';
-import { parse, nag } from '../lib/auntie.js';
+import { parse, nag, think } from '../lib/auntie.js';
 import { sweater, ugliness } from '../lib/sweater.js';
 import { _reset } from '../lib/gateway.js';
 import { createServer } from '../server.js';
@@ -69,4 +69,20 @@ test('daily limit stops spending', async () => {
     const say = () => fetch(u + '/api/say', { method: 'POST', headers: { ...h, cookie }, body: '{"text":"hello"}' });
     assert.equal((await say()).status, 200); assert.equal((await say()).status, 429);
   } finally { srv.close(); }
+});
+test('recovers when the model answers in plain text or a try is refused', async () => {
+  _reset(); const bodies = [];
+  const gate = http.createServer(async (q, r) => {
+    const b = []; for await (const c of q) b.push(c); bodies.push(JSON.parse(Buffer.concat(b)));
+    if (bodies.length === 2) { r.statusCode = 400; return r.end('unsupported'); }
+    r.setHeader('content-type', 'application/json');
+    r.end(JSON.stringify({ choices: [{ message: { content: bodies.length === 1 ? 'Oh, lovely dear!' : '{"reply":"Written down.","mood":"proud","actions":[]}' } }] }));
+  });
+  const g = await up(gate), c = cfg({ openrouterBase: g }), st = new Store(c.dataDir, 'UTC');
+  st.say('you', 'hello'); st.say('auntie', 'Hello dear', { mood: 'cheerful' });
+  try {
+    assert.equal((await think(c, st, 'I will run')).reply, 'Written down.');
+    assert.equal(bodies.length, 3); assert.equal(bodies[0].response_format.type, 'json_schema');
+    assert.equal(JSON.parse(bodies[0].messages[2].content).reply, 'Hello dear');
+  } finally { gate.close(); _reset(); }
 });
