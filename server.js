@@ -4,11 +4,13 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { loadConfig } from './lib/config.js';
-import { Store, clean } from './lib/store.js';
+import { Store, clean, dayIn, EVERY, everyIn } from './lib/store.js';
 import { hear, nag, toast, remark, plainly, tender, QUICK } from './lib/auntie.js';
 import { gzipSync } from 'node:zlib';
 import { story, LINES } from './lib/story.js';
-import { DESIGNS } from './lib/designs.js';
+import { DESIGNS, SEASONS } from './lib/designs.js';
+import { vapid, validSub, reminders, setReminders } from './lib/push.js';
+import { Keys, familyTable, letter, marjorie, nameOf, numbers } from './lib/extras.js';
 import { listen, speak, pieces, key, VOICES, SAMPLE, HEARING } from './lib/voice.js';
 import { sweater, scrap, ugliness, tally, wardrobe } from './lib/sweater.js';
 
@@ -17,6 +19,8 @@ import { sweater, scrap, ugliness, tally, wardrobe } from './lib/sweater.js';
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'],
+  '/extras.js': ['extras.js', 'text/javascript; charset=utf-8'], '/extras.css': ['extras.css', 'text/css; charset=utf-8'], '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'], '/manifest.json': ['manifest.json', 'application/manifest+json'],
+  '/icon-192.png': ['icon-192.png', 'image/png'], '/icon-512.png': ['icon-512.png', 'image/png'], '/icon-mask.png': ['icon-mask.png', 'image/png'],
   '/bagel.woff2': ['bagel.woff2', 'font/woff2'], '/atkinson-400.woff2': ['atkinson-400.woff2', 'font/woff2'], '/atkinson-700.woff2': ['atkinson-700.woff2', 'font/woff2'] };
 const PAGE = Object.fromEntries(Object.entries(FILES).map(([url, [f, type]]) => [url, [fs.readFileSync(path.join(PUBLIC, f)), type]]));
 // A made-up sweater for the front door and the first-visit samples. Nobody's promises.
@@ -28,6 +32,7 @@ for (const n of ['sample', ...DESIGNS.map((_, i) => `design-${i}`)]) PAGE[`/${n}
 DESIGNS.forEach((d, n) => { PAGE[`/design-${n}.svg`] = [sweater(Array.from({ length: 5 }, (_, i) => ({ id: `d${n}${i}`, slot: i, sweater: n, kind: MIX[(n * 2 + i) % 7], text: THINGS[(n * 3 + i) % 10], seed: n * 977 + i * 131 + 3, note: '', day: '2026-12-25', slips: 0, again: n % 2 && i === 4 ? 1 : 0 }))), 'image/svg+xml']; });
 PAGE['/sample.svg'] = [sweater([['kept', 'call my brother', 5], ['broken', 'go for a run', 24], ['excuse', 'read a book', 3], ['broken', 'go for a run', 8, 1], ['pending', 'wrap the gifts', 2]].map(([kind, text, seed, again = 0], i) => ({ id: `s${i}`, kind, text, seed, again, note: '', day: '2026-12-25', slips: kind === 'excuse' ? 2 : 0 }))), 'image/svg+xml'];
 export const BUILD = crypto.createHash('sha256').update(['server.js', ...['lib', 'public'].flatMap(d => fs.readdirSync(path.join(ROOT, d)).sort().map(f => path.join(d, f)))].map(f => fs.readFileSync(path.join(ROOT, f))).join('\0')).digest('hex').slice(0, 10);
+const MARJORIE_VOICE = v => v === 'aura-2-pandora-en' ? 'aura-2-hera-en' : 'aura-2-pandora-en';   // never the same voice as Auntie
 class Oops extends Error { constructor(status, msg, heard) { super(msg); this.status = status; this.heard = heard; } }
 
 export function createServer(cfg) {
@@ -41,7 +46,7 @@ export function createServer(cfg) {
   const cookie = (req, name) => (req.headers.cookie || '').split(/;\s*/).find(c => c.startsWith(name + '='))?.slice(name.length + 1) || '';
   const audio = new Map();                         // voice and words -> mp3
   const voiceOf = s => VOICES.some(v => v.id === s.voice) ? s.voice : cfg.voice;
-  const view = st => { const s = st.read(); return { build: BUILD, today: st.today(s), promises: s.promises, facts: s.facts, messages: s.messages.slice(-40), rows: s.rows.toSorted((a, b) => a.sweater - b.sweater || a.slot - b.slot), ugliness: ugliness(s.rows), counts: tally(s.rows), sweaters: wardrobe(s.rows).map(({ rows, ...w }) => w), designs: DESIGNS.map(d => d.name) }; };
+  const view = st => { const s = st.read(); return { build: BUILD, today: st.today(s), promises: s.promises, facts: s.facts, messages: s.messages.slice(-40), rows: s.rows.toSorted((a, b) => a.sweater - b.sweater || a.slot - b.slot), ugliness: ugliness(s.rows), counts: tally(s.rows), sweaters: wardrobe(s.rows).map(({ rows, ...w }) => w), designs: DESIGNS.map(d => d.name), season: s.season || '', seasons: Object.entries(SEASONS).map(([id, d]) => ({ id, name: d.name })), names: s.names || {}, family: familyTable(s) }; };
   // Keeps the recording, or the one in progress, so asking twice costs once.
   const record = (text, voice, file) => {
     const key = `${voice}:${text}`;
@@ -68,9 +73,14 @@ export function createServer(cfg) {
   // One home is one person's memory: the real sweater, a practice one, and the
   // turn in progress. The owner has one. Every guest gets their own.
   const till = new Store(path.join(cfg.dataDir, 'guests'), cfg.timezone);   // counts what all guests spend together
+  const linkFile = t => path.join(cfg.dataDir, 'guests', 'links', mac('link:' + t).slice(0, 32)), hex32 = v => /^[0-9a-f]{32}$/.test(v);
+  // Which browser is speaking. Only used to put a name beside a promise.
+  const ticketOf = req => { const s = cookie(req, 'auntie_shared'); return hex32(s) && fs.existsSync(linkFile(s)) ? s : cookie(req, 'auntie_guest'); };
+  const who = req => { const t = authed(req) ? '' : ticketOf(req); return hex32(t) ? mac('who:' + t).slice(0, 12) : ''; };
   const openHome = (dataDir, guest = false, zone = cfg.timezone) => {
+    let speaker = '';                                // on a shared sweater, who is talking in this turn
     // Start recording the moment she knows what to say.
-    const warm = message => { const v = voiceOf(real.read()); pieces(message.text).slice(0, 2).forEach(p => record(p, v).catch(() => {})); return message; };
+    const warm = message => { const v = message.who === 'marjorie' ? MARJORIE_VOICE(voiceOf(real.read())) : voiceOf(real.read()); pieces(message.text).slice(0, 2).forEach(p => record(p, v).catch(() => {})); return message; };
     // `real` is your sweater. Practice has a memory of its own, so rehearsing,
     // skipping days and starting over can never touch it.
     const real = new Store(dataDir, zone), practiceDir = path.join(dataDir, 'practice'), flag = path.join(dataDir, 'practice-on');
@@ -83,7 +93,7 @@ export function createServer(cfg) {
 
     let held = null;                                 // words waiting for your yes: { text, at }
 
-    const state = () => { const r = real.read(); return { ...view(store), voice: voiceOf(r), voices: VOICES, thinking: QUICK.thinking, mock: cfg.mock, practice: store === practice, skipped: practice.read().dayOffset, ahead: store === real ? r.dayOffset : 0, guest }; };
+    const state = () => { const r = real.read(); return { ...view(store), voice: voiceOf(r), voices: VOICES, thinking: QUICK.thinking, mock: cfg.mock, repeats: EVERY, practice: store === practice, skipped: practice.read().dayOffset, ahead: store === real ? r.dayOffset : 0, guest }; };
     const spend = () => { if (!real.spend(guest ? cfg.guestDaily : cfg.dailyLimit) || (guest && !till.spend(cfg.guestTotal))) throw new Oops(429, "Auntie has talked herself hoarse for today. She'll be back tomorrow."); };
 
     // Asks out loud, and remembers what a "yes" would mean.
@@ -107,7 +117,7 @@ export function createServer(cfg) {
     // Nothing here waits for the model, so the sweater can move at once.
     let owed = null;                                 // the change she still has to remark on
     const settle = (text, action) => {
-      const was = store.read(), changes = store.apply([action]).filter(c => ['kept', 'broken', 'postponed'].includes(c.type));
+      const was = store.read(), changes = store.apply([action]).filter(c => ['kept', 'broken', 'postponed', 'repeats'].includes(c.type));
       if (!changes.length) return null;
       held = null; const said = store.say('you', text), kind = changes[0].type, n = crypto.randomInt(QUICK[kind].length);
       before = { was, last: said.id }; const soft = tender(changes[0].text); owed = { ...changes[0], turn: said.id, gasp: soft ? '' : QUICK[kind][n] };
@@ -127,6 +137,11 @@ export function createServer(cfg) {
       const fact = plainly(text, store.read().promises);
       return fact && settle(text, { type: 'resolve', ...fact });
     };
+    const signed = (changes, text) => {
+      const fresh = changes.filter(c => c.type === 'added'), again = fresh.length === 1 && everyIn(text, store.today());
+      store.sign(fresh.map(c => c.promise), speaker);
+      if (again) { const p = store.setRepeat(fresh[0].promise, again.every, again.due); if (p) Object.assign(fresh[0], { text: p.text, due: p.due, every: p.repeat }); }
+    };
     const converse = async (text, heard) => {
       held = null;
       const was = store.read();
@@ -135,7 +150,7 @@ export function createServer(cfg) {
         throw new Oops(502, 'I dropped a stitch, dear, so nothing is written down yet. Your words are still in the box. Try again in a moment.', text);
       });
       if (out.unclear) return check(out.guess || text, out.message, heard?.doubts, heard);
-      before = { was, last: out.message.id }; warm(out.message);
+      before = { was, last: out.message.id }; warm(out.message); signed(out.changes, text);
       return { ...out, heard: text, state: state() };
     };
 
@@ -144,12 +159,12 @@ export function createServer(cfg) {
 
     const routes = {
       'GET /api/state': async () => { rehearse(voiceOf(real.read())); return state(); },
-      'GET /api/sweater.svg': async (req, res) => send(res, 200, 'image/svg+xml', sweater(oneSweater(new URL(req.url, 'http://x').searchParams.get('n')))),
+      'GET /api/sweater.svg': async (req, res) => { const q = new URL(req.url, 'http://x').searchParams, all = oneSweater(q.get('n')), upto = q.get('upto'); send(res, 200, 'image/svg+xml', sweater(upto === null ? all : all.filter(r => r.slot < Number(upto)), all[0])); },   // `upto` leaves the last rows off, for the film
       'GET /api/export': async (req, res) => { res.setHeader('content-disposition', 'attachment; filename="auntie-tinsel-memory.json"'); send(res, 200, 'application/json', JSON.stringify(store.read(), null, 2)); },
       'POST /api/say': async req => {
         const sent = JSON.parse(await body(req, 1e4)), text = clean(sent.text, 1000);
         if (!text) throw new Oops(400, 'Say something, dear.');
-        return inTurn(async () => { spend(); return certain(text, sent.act) || answered(text) || converse(text); });
+        return inTurn(async () => { spend(); speaker = who(req); return certain(text, sent.act) || answered(text) || converse(text); });
       },
       // Her remark on something already settled. It runs beside other turns, so it never holds up the next one.
       'POST /api/react': async req => {
@@ -169,7 +184,7 @@ export function createServer(cfg) {
         const clip = await body(req, 10e6);
         if (clip.length < 200) throw new Oops(400, 'That recording was empty. Try again.');
         return inTurn(async () => {
-          spend();
+          spend(); speaker = who(req);
           const heard = await listen(cfg, clip, type, store.read().promises.filter(p => p.status === 'open').map(p => p.text));
           const text = clean(heard.text, 1000);
           if (!text) throw new Oops(422, "I couldn't make that out. Speak up, dear.");
@@ -200,7 +215,7 @@ export function createServer(cfg) {
         if (!VOICES.some(v => v.id === voice)) throw new Oops(400, 'I do not have that voice, dear.');
         real.update(s => { s.voice = voice; }); rehearse(voiceOf(real.read())); return state();
       },
-      'POST /api/reset': async () => inTurn(async () => { const { usage, voice } = store.read(); store.reset(); store.update(s => { s.usage = usage; if (voice) s.voice = voice; }); before = held = null; return state(); }),
+      'POST /api/reset': async () => inTurn(async () => { const { usage, voice, season, names } = store.read(); store.reset(); store.update(s => { s.usage = usage; if (voice) s.voice = voice; if (season) s.season = season; if (names) s.names = names; }); before = held = null; return state(); }),
       'POST /api/skip-day': async () => inTurn(async () => {
         if (store !== practice) throw new Oops(409, 'Only the practice calendar can be skipped, dear.');
         before = held = null; store.update(s => { s.dayOffset++; }); return state();
@@ -215,6 +230,20 @@ export function createServer(cfg) {
           return state();
         });
       },
+      // ---- Extras. None of these talk to the AI. Speaking still costs a little, so those two count as a turn.
+      'POST /api/repeat': async req => { const { id, every } = JSON.parse(await body(req, 1e3)); return inTurn(async () => { before = null; if (every && !EVERY.includes(every)) throw new Oops(400, 'I do not know that day, dear.'); if (!store.setRepeat(id, every)) throw new Oops(409, 'That one is already settled, dear.'); return state(); }); },
+      'POST /api/season': async req => { const { season } = JSON.parse(await body(req, 1e3)); if (season && !SEASONS[season]) throw new Oops(400, 'I have no pattern for that, dear.'); return inTurn(async () => { before = null; store.update(s => { if (season) s.season = season; else delete s.season; }); return state(); }); },
+      'POST /api/marjorie': async () => inTurn(async () => { spend(); before = null; return { message: warm(marjorie(store)), state: state() }; }),
+      'GET /api/letter': async () => letter(store) || (() => { throw new Oops(409, 'I need something to write about, dear. Keep or break a promise first.'); })(),
+      'POST /api/letter': async () => inTurn(async () => { const l = letter(store); if (!l) throw new Oops(409, 'I need something to write about, dear.'); spend(); before = null; return { message: warm(store.say('auntie', l.text, { mood: 'proud', letter: true })), state: state() }; }),
+      'GET /api/reminders': async req => ({ key: vapid(cfg.dataDir).publicKey, on: reminders(dataDir).map(s => crypto.createHash('sha256').update(s.endpoint).digest('hex')) }),
+      'POST /api/reminders': async req => {
+        const { sub, off } = JSON.parse(await body(req, 4e3)), list = reminders(dataDir);
+        if (off) { setReminders(dataDir, list.filter(s => s.endpoint !== off)); return { ok: true }; }
+        const good = validSub(sub); if (!good) throw new Oops(400, 'This browser cannot be reached, dear.');
+        setReminders(dataDir, [...list.filter(s => s.endpoint !== good.endpoint), { ...good, zone: real.timezone }]); return { ok: true };
+      },
+      'POST /api/my-name': async req => { const { name } = JSON.parse(await body(req, 1e3)), me = who(req), n = nameOf(name); if (!me) throw new Oops(409, 'Only a visitor\'s sweater can be shared.'); if (!n) throw new Oops(400, 'And what do they call you, dear?'); real.update(s => { s.names = Object.fromEntries([...Object.entries(s.names || {}).filter(([k]) => k !== me), [me, n]].slice(-12)); }); return state(); },
       // Hearing test: listens and compares. It never talks to the model or your memory.
       'GET /api/hearing': async () => ({ lines: HEARING }),
       'POST /api/hearing': async req => {
@@ -237,9 +266,12 @@ export function createServer(cfg) {
   fs.mkdirSync(guestDir, { recursive: true, mode: 0o700 });
   let arrivals = [];
   const zoneOf = req => { try { const z = String(req.headers['x-tz'] || '').slice(0, 60); return z && new Intl.DateTimeFormat('en', { timeZone: z }) && z; } catch { return ''; } };
+  // A key opens somebody else's sweater here. The browser's own sweater is kept, and comes back when you leave.
+  const homeDir = (req, t = ticketOf(req)) => t === cookie(req, 'auntie_shared') && fs.existsSync(linkFile(t)) ? path.join(guestDir, fs.readFileSync(linkFile(t), 'utf8')) : ticketDir(t);
+  const keys = new Keys(path.join(guestDir, 'keys.json'), mac, n => crypto.randomInt(n)); let tries = [];
   const guestHome = req => {
-    const t = cookie(req, 'auntie_guest'); if (!cfg.guests || !/^[0-9a-f]{32}$/.test(t)) return null;
-    const dir = ticketDir(t), zone = zoneOf(req); if (!fs.existsSync(dir)) return null;
+    const t = ticketOf(req); if (!cfg.guests || !hex32(t)) return null;
+    const dir = homeDir(req, t), zone = zoneOf(req); if (!fs.existsSync(dir)) return null;
     const h = homes.get(dir) || openHome(dir, true, zone || cfg.timezone); homes.delete(dir); homes.set(dir, h);
     if (homes.size > 300) homes.delete(homes.keys().next().value);
     if (zone) h.setZone(zone);
@@ -291,6 +323,20 @@ export function createServer(cfg) {
         if (!home) res.setHeader('set-cookie', `auntie_guest=${admit(req)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`);
         return json(res, 200, { ok: true });
       }
+      if (req.method === 'POST' && url.pathname === '/api/open') {
+        const from = String(req.headers['fly-client-ip'] || req.socket.remoteAddress).slice(0, 64); tries = tries.filter(t => Date.now() - t.at < 6e5);
+        if (authed(req)) throw new Oops(409, 'You are in your own house, dear. Try the key in another browser.');
+        if (!cfg.guests) throw new Oops(403, 'Auntie is only seeing family today.');
+        if (tries.filter(t => t.from === from).length >= 10 || tries.length >= 200) throw new Oops(429, 'Too many keys, dear. Wait ten minutes.');
+        const { key: code } = JSON.parse(await body(req, 1e3)), dir = keys.use(String(code || '').slice(0, 20));
+        if (!dir || !hex32(dir) || !fs.existsSync(path.join(guestDir, dir))) { tries.push({ from, at: Date.now() }); throw new Oops(404, 'That key does not fit, dear. Keys work once, and only for a day.'); }
+        const t = crypto.randomBytes(16).toString('hex'); fs.mkdirSync(path.join(guestDir, 'links'), { recursive: true, mode: 0o700 }); fs.writeFileSync(linkFile(t), dir, { mode: 0o600 });
+        res.setHeader('set-cookie', `auntie_shared=${t}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`);
+        return json(res, 200, { ok: true });
+      }
+      if (home && home !== owner && req.method === 'POST' && url.pathname === '/api/key') return json(res, 200, { key: keys.make(path.basename(homeDir(req))) });
+      if (req.method === 'POST' && url.pathname === '/api/leave') { res.setHeader('set-cookie', 'auntie_shared=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'); return json(res, 200, { ok: true }); }
+      if (home === owner && home && req.method === 'GET' && url.pathname === '/api/numbers') { const u = till.read().usage, day = dayIn(cfg.timezone, new Date()); return json(res, 200, { ...numbers(cfg, day), used: u.day === day ? u.count : 0, limit: cfg.guestTotal }); }
       if (!home && req.method === 'GET' && url.pathname === '/api/state') return json(res, 200, { locked: true });
       if (!home) throw new Oops(401, 'Who is it?');
       const gasp = req.method === 'GET' && url.pathname.match(/^\/api\/speech\/(quick-(kept|broken|postponed|thinking)-(\d))\/0$/);
@@ -299,7 +345,7 @@ export function createServer(cfg) {
       if (speech) {
         const m = home.store().read().messages.find(m => m.id === speech[1] && m.role === 'auntie');
         if (!m) throw new Oops(404, 'Not found');
-        const parts = pieces(m.text), n = Number(speech[2] || 0), voice = home.voice();
+        const parts = pieces(m.text), n = Number(speech[2] || 0), voice = m.who === 'marjorie' ? MARJORIE_VOICE(home.voice()) : home.voice();
         if (n >= parts.length) throw new Oops(404, 'Not found');
         if (parts[n + 1]) record(parts[n + 1], voice).catch(() => {});
         res.setHeader('x-parts', parts.length);
@@ -315,7 +361,8 @@ export function createServer(cfg) {
       }
       const route = home.routes[`${req.method} ${url.pathname}`];
       if (!route) throw new Oops(404, 'Not found');
-      const out = await route(req, res);
+      const out = await route(req, res), st = out?.state || (out?.promises && out);
+      if (st && home !== owner) { st.me = who(req); st.visiting = Boolean(cookie(req, 'auntie_shared') && ticketOf(req) === cookie(req, 'auntie_shared')); }
       if (!res.writableEnded) json(res, 200, out);
     } catch (e) {
       if (!e.status && !(e instanceof SyntaxError)) console.error(new Date().toISOString(), e.message);

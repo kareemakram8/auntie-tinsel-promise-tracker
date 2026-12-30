@@ -6,7 +6,8 @@
 <meta name="description" content="A nosy Christmas auntie who remembers your promises and knits what happened into an ugly sweater.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='44' fill='%23c22f3f'/><path d='M12 38q38 30 76 0M8 55q42 34 84 0M22 78q28-30 56 0' stroke='%23ffd9a0' stroke-width='6' fill='none'/></svg>">
 <link rel="preload" href="/bagel.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/extras.css">
+<link rel="manifest" href="/manifest.json"><link rel="apple-touch-icon" href="/icon-192.png"><meta name="theme-color" content="#b9b4f2">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><pattern id="ply" width="10" height="9" patternUnits="userSpaceOnUse"><path d="M.9 2.2L4 5.3M.9 5.2L4 8.3M9.1 2.2L6 5.3M9.1 5.2L6 8.3" stroke="#fff" stroke-opacity=".3" stroke-width=".9" stroke-linecap="round"/><path d="M5 0V9M0 0V9M10 0V9" stroke="#000" stroke-opacity=".2" stroke-width="1.1"/></pattern></defs></svg>
@@ -150,7 +151,20 @@
         <li><button id="voices" class="quiet">Change her voice</button><span>Listen to four and pick your favourite.</span></li>
         <li><button id="log" class="quiet">Our conversation</button><span>Read back what you have both said.</span></li>
         <li><button id="call" class="quiet">Ask her to check up on me</button><span>She calls now about anything due today or late.</span></li>
+        <li><button id="marjorie" class="quiet">Ask Marjorie</button><span>Her friend has a second opinion. Nobody asked for it.</span></li>
+        <li><button id="letter" class="quiet">Read my Christmas letter</button><span>Everything you kept and broke, as she tells the family.</span></li>
+        <li><button id="museum" class="quiet">Visit the excuse museum</button><span>Your finest excuses, framed.</span></li>
         <li><button id="ears" class="quiet">Test her hearing</button><span>Read six lines and see if she understands your voice.</span></li>
+      </ul>
+      <h3>Your sweater</h3>
+      <ul>
+        <li><button id="season" class="quiet">Change the season</button><span>For the next new sweater: Christmas, Ramadan, summer or a birthday.</span></li>
+        <li><button id="film" class="quiet">Make a sweater film</button><span>A short clip of your rows being knitted. No promises are shown.</span></li>
+        <li><button id="remindme" class="quiet">Remind me</button><span id="remindNote">Get a notification when a promise is due.</span></li>
+        <li id="shareRow" hidden><button id="shareKey" class="quiet">Use it on another device, or share it</button><span>Make a key that opens this sweater somewhere else.</span></li>
+        <li id="openRow" hidden><button id="openKey" class="quiet">I have a key</button><span>Open a sweater from another device, or your family's.</span></li>
+        <li id="leaveRow" hidden><button id="leave" class="quiet">Go back to my own sweater</button><span>Your own one is still here.</span></li>
+        <li id="numbersRow" hidden><button id="numbers" class="quiet">Auntie's numbers</button><span>How busy she is. Counts only, never what anyone said.</span></li>
       </ul>
       <h3>Try things out</h3>
       <ul>
@@ -159,7 +173,7 @@
         <li><button id="replayStory" class="quiet">Watch a made-up week</button><span>A one-minute story that shows how it all works.</span></li>
       </ul>
       <h3>Your data</h3>
-      <p id="ticket" hidden>Your sweater belongs to this browser. Clear its cookies, or use another device, and she will not know you. Export memory keeps a copy.</p>
+      <p id="ticket" hidden>Your sweater belongs to this browser. Clear its cookies and she will not know you, so make a key for another device first. Export memory keeps a copy.</p>
       <ul>
         <li><a href="/api/export" download class="button quiet">Export memory</a><span>Download everything she remembers.</span></li>
         <li><button id="reset" class="quiet">Start over</button><span>Erase every promise and begin a new sweater.</span></li>
@@ -209,5 +223,6 @@
   <ul id="speechStats"></ul><p id="speechText"></p>
   <div class="actions"><button id="speechAgain" class="quiet">Hear it again</button><button id="speechSave" class="quiet">Share my sweater</button><button id="speechClose">Close</button></div>
 </dialog>
-<script src="/app.js" type="module"></script>
+<dialog id="extra" aria-labelledby="extraTitle"><h2 id="extraTitle"></h2><div id="extraBody"></div><p id="extraError" role="alert"></p><div class="actions" id="extraDo"></div></dialog>
+<script src="/app.js" type="module"></script><script src="/extras.js" type="module"></script>
 </body></html>

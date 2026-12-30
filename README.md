@@ -28,6 +28,17 @@ Five promises fill one sweater. Then she gives it a name and starts a new one. T
 
 She also remembers your excuses. If you blame the wind twice, she will notice.
 
+## More things she does
+
+You'll find these under **Settings and extras**:
+
+- **Repeating promises.** Say "I'll go to the gym every Monday", or press **Repeat** on a promise.
+- **Reminders.** A notification when a promise is due. It never shows what the promise was.
+- **Your sweater on another device.** Make a key and open the same sweater on your phone, or share it with family and fill it together.
+- **Her Christmas letter,** the **excuse museum**, and a second opinion from her friend **Marjorie**.
+- **A sweater film.** A short clip of your rows being knitted, without your promises.
+- **Other seasons.** Ramadan, summer and birthday patterns.
+
 ## Three ways to use her
 
 | | What you need | Can she hear and speak? |

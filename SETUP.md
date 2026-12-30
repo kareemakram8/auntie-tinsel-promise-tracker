@@ -62,6 +62,8 @@ fly sprites automations create auntie-tinsel nag \
   -- PATH-TO-NODE /home/sprite/auntie-tinsel-promise-tracker/nag.js
 ```
 
+The same schedule sends reminders to visitors who asked for them. Without it, nobody gets a notification. Visitors' check-ins use ready-made lines, so they use no AI.
+
 ## Updating
 
 Inside the Sprite: `git pull && sprite-env services restart auntie`
