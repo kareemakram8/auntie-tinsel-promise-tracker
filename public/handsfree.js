@@ -42,10 +42,10 @@ async function listen(me) {
     const r = await turn(() => api('voice', { method: 'POST', headers: { 'content-type': clip.type }, body: clip }), 'Listening back to you...');
     if (on !== me) return; lastWord = performance.now();
     $('talkLabel').textContent = 'Tap to stop';
-    if (r) { lost = 0; bye = r.asked === 'bye'; await react(r); }
+    if (r) { lost = 0; bye = r.asked === 'bye' || r.bye; await react(r); }
     else if (++lost >= 3) return stop('I cannot hear you properly just now, so I switched my ears off. You can type to me instead.');
     else await say(/make that out|empty/.test($('error').textContent) ? now.lines.huh : now.lines.oops).catch(() => {});
-    if (bye) { await settled(me); return stop(); }
+    if (bye) { await settled(me); if (r.bye) await say(now.lines.bye).catch(() => {}); return stop(); }
   }
 }
 export function stop(why = '') {
