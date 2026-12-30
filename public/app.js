@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id);
 const player = new Audio();
 const MIC = { audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } };
-let recorder, busy = false, unread = [], now = null;
+let busy = false, unread = [], now = null;
 const calm = matchMedia('(prefers-reduced-motion: reduce)'), narrow = matchMedia('(max-width: 900px)');
 
 const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || '';   // so her "tomorrow" is your tomorrow
@@ -510,39 +510,7 @@ export function hearing(quiet, longest = 45000, memory = { hum: .004 }) {
   };
 }
 export const loudness = wave => Math.sqrt(wave.reduce((n, x) => n + x * x, 0) / wave.length);
-$('talk').onclick = async () => {
-  if (recorder?.state === 'recording') { const r = recorder; setTimeout(() => r.state === 'recording' && r.stop(), 350); return; }  // keep the last word
-  wake(); hush(); $('error').textContent = '';
-  let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia(MIC); }
-  catch (e) { $('error').textContent = e.name === 'NotFoundError' ? "I can't find a microphone. You can type to me instead." : "I can't hear you. Allow the microphone in your browser's address bar, or type to me instead."; return; }
-  const chunks = []; recorder = new MediaRecorder(stream, { audioBitsPerSecond: 128000 });
-  recorder.ondataavailable = e => chunks.push(e.data);
-  // Shows that the microphone really hears you.
-  let ears, beat;
-  try {
-    ears = new AudioContext(); const meter = ears.createAnalyser(), wave = new Uint8Array(meter.fftSize = 512), sound = new Float32Array(1024), follow = hearing(1800, 58000), mine = recorder; meter.fftSize = 1024;
-    ears.createMediaStreamSource(stream).connect(meter);
-    beat = setInterval(() => { meter.getByteTimeDomainData(wave); level = Math.min(1, Math.max(...wave.map(v => Math.abs(v - 128))) / 50); for (const id of ['talk', 'auntie']) $(id).style.setProperty('--level', level.toFixed(2));
-      // When you stop talking, she stops listening. A tap still ends it sooner.
-      meter.getFloatTimeDomainData(sound); const state = follow(loudness(sound), performance.now());
-      if (state === 'speaking' && $('talkLabel').textContent !== 'I can hear you') $('talkLabel').textContent = 'I can hear you';
-      if (state === 'done' && mine.state === 'recording') mine.stop(); }, 50);
-  } catch {}                                          // the meter is a nicety; recording is not
-  const limit = setTimeout(() => recorder.state === 'recording' && recorder.stop(), 60000), began = Date.now();
-  const tell = () => { const t = Math.floor((Date.now() - began) / 1000); $('clock').textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; }, ticking = setInterval(tell, 500); tell();
-  let dropped = false; const stopKey = e => { if (e.key === 'Escape') $('cancel').click(); };
-  $('cancel').onclick = () => { dropped = true; recorder.stop(); }; addEventListener('keydown', stopKey);
-  recorder.onstop = () => {
-    $('cancel').hidden = true; $('type').hidden = false; removeEventListener('keydown', stopKey);
-    clearTimeout(limit); clearInterval(beat); clearInterval(ticking); $('clock').hidden = true; $('auntie').classList.remove('listening'); ears?.close(); stream.getTracks().forEach(t => t.stop());
-    level = 0; $('dock').classList.remove('live'); $('talk').setAttribute('aria-pressed', 'false'); 
-    if (dropped) { unwait(); $('talkLabel').textContent = 'Tap to talk'; $('talk').focus({ preventScroll: true }); return; }
-    const type = recorder.mimeType || 'audio/webm';
-    turn(() => api('voice', { method: 'POST', headers: { 'content-type': type }, body: new Blob(chunks, { type }) }), 'Listening back to you...').then(react);
-  };
-  recorder.start(); $('talk').setAttribute('aria-pressed', 'true'); $('talkLabel').textContent = "Just talk, I'll hear when you stop"; $('cancel').hidden = false; $('type').hidden = true; $('dock').classList.add('live'); $('confirm').hidden = true; $('clock').hidden = false; $('auntie').classList.add('listening'); wait("I'm listening, dear. Take your time."); sway();
-};
+// The big yarn itself lives in handsfree.js: tap once, then just talk.
 $('voicemail').onclick = async () => { wake(); const m = unread[0]; say(m); try { await render(await post('read', { id: m.id })); } catch (e) { $('error').textContent = e.message; } };
 $('yes').onclick = () => { wake(); tell({ text: 'yes' }); };
 $('no').onclick = () => { hush(); $('confirm').hidden = true; fix(asked, 'Type what you really said, then press Tell her. Or tap the yarn and say it again.'); };
@@ -720,7 +688,7 @@ async function start(ask) {
 let knownHere = false; try { knownHere = localStorage.getItem('auntie-in') === '1'; } catch {}
 if (!knownHere) showDoor();                             // visitors see the landing page at once
 start().catch(e => { if ($('room').hidden) { showDoor(); $('meetError').textContent = e.message; } }).then(knock);
-setInterval(async () => { if (!busy && !telling && !document.querySelector('dialog[open]') && recorder?.state !== 'recording' && !$('room').hidden) try { const s = await api('state'); if (s.locked) showDoor(); else await render(s); } catch {} }, 60000);
+setInterval(async () => { if (!busy && !telling && !document.querySelector('dialog[open]') && !document.body.classList.contains('free') && !$('room').hidden) try { const s = await api('state'); if (s.locked) showDoor(); else await render(s); } catch {} }, 60000);
 
 // What public/extras.js needs. `now` is a live view of the last state drawn.
 export { $, el, api, post, player, render, say, hush, wake, wait, unwait, turn, react, sway, nice, verdict, now, shown, telling, busy, MIC };

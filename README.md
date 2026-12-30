@@ -30,9 +30,9 @@ She also remembers your excuses. If you blame the wind twice, she will notice.
 
 ## More things she does
 
-**Go hands-free** and **Repeat** are on the main screen. The rest is under **Settings and extras**:
+**Repeat** is on the main screen. The rest is under **Settings and extras**:
 
-- **Hands-free.** Press **Go hands-free** once and just talk. She hears when you stop, answers and listens again. Ask "What have I promised?" or "What does my sweater look like?", and say "Goodbye, Auntie" to finish.
+- **Hands-free talking.** Tap the ball of yarn once and just talk. She hears when you stop, answers and listens again. Ask "What have I promised?" or "What does my sweater look like?", and say "Goodbye, Auntie" to finish.
 - **Repeating promises.** Say "I'll go to the gym every Monday", or press **Repeat** on a promise.
 - **Reminders.** A notification when a promise is due. It never shows what the promise was.
 - **Your sweater on another device.** Make a key and open the same sweater on your phone, or share it with family and fill it together.
@@ -52,7 +52,7 @@ She also remembers your excuses. If you blame the wind twice, she will notice.
 
 1. Open **[Auntie's page](https://auntie--auntie-tinsel--default--kareem-akram.sprites.app/)**.
 2. Press **Meet Auntie**. You get your own private sweater.
-3. Press the ball of yarn and allow the microphone. Or type, if you prefer.
+3. Tap the ball of yarn once, allow the microphone, and just talk. Or type, if you prefer.
 4. Say: *"I'll call my brother and go for a run tomorrow."*
 5. Tell her how it went: *"I called my brother"*, or *"I didn't go for a run, it was too windy."*
 
