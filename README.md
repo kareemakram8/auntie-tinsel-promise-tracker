@@ -123,6 +123,7 @@ The real version only works on a Sprite, because the Sprite passes her messages 
 - Every visitor gets a separate sweater. Other visitors can't see yours.
 - Your promises are saved on the computer that runs Auntie. On the online version, that is my Sprite. In the practice version, it's your own computer.
 - Online, your voice goes to Deepgram and your words go to OpenRouter, so she can understand and answer you.
+- She takes your word for it. When you say you kept a promise, she sometimes asks one question about it, and writes your answer down as "self-reported". She doesn't check it.
 - The picture you can share shows your sweater, never the words of your promises.
 
 She's a fun project, so please don't tell her real secrets.
@@ -147,9 +148,12 @@ your voice -> web page -> Sprite (Node server, no npm packages)
 | `server.js` | The web server |
 | `lib/auntie.js` | What she says and understands |
 | `lib/store.js` | Her memory |
+| `lib/checkin.js` | What counts as "I did it", and when she asks more |
 | `lib/sweater.js`, `lib/designs.js` | The knitting |
 | `public/` | The web page |
 | `test/` | Automatic tests. Run them with `npm test` |
+
+[How she could check promises one day](docs/VERIFICATION.md)
 
 ## Why was it made?
 

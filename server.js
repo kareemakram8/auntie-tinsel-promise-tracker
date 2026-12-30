@@ -5,7 +5,8 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { loadConfig } from './lib/config.js';
 import { Store, clean, dayIn, EVERY, everyIn } from './lib/store.js';
-import { hear, nag, toast, remark, plainly, tender, QUICK } from './lib/auntie.js';
+import { bare, confesses, meant, putOff } from './lib/checkin.js';
+import { hear, plainMove, unsettled, nag, toast, remark, plainly, tender, QUICK } from './lib/auntie.js';
 import { gzipSync } from 'node:zlib';
 import { story, LINES } from './lib/story.js';
 import { DESIGNS, SEASONS } from './lib/designs.js';
@@ -47,7 +48,7 @@ export function createServer(cfg) {
   const cookie = (req, name) => (req.headers.cookie || '').split(/;\s*/).find(c => c.startsWith(name + '='))?.slice(name.length + 1) || '';
   const audio = new Map();                         // voice and words -> mp3
   const voiceOf = s => VOICES.some(v => v.id === s.voice) ? s.voice : cfg.voice;
-  const view = st => { const s = st.read(); return { build: BUILD, today: st.today(s), promises: s.promises, facts: s.facts, messages: s.messages.slice(-40), rows: s.rows.toSorted((a, b) => a.sweater - b.sweater || a.slot - b.slot), ugliness: ugliness(s.rows), counts: tally(s.rows), sweaters: wardrobe(s.rows).map(({ rows, ...w }) => w), designs: DESIGNS.map(d => d.name), season: s.season || '', seasons: Object.entries(SEASONS).map(([id, d]) => ({ id, name: d.name })), names: s.names || {}, family: familyTable(s) }; };
+  const view = st => { const s = st.read(); return { build: BUILD, today: st.today(s), promises: s.promises, facts: s.facts, messages: s.messages.slice(-40), checkins: (s.checkins || []).slice(-120), rows: s.rows.toSorted((a, b) => a.sweater - b.sweater || a.slot - b.slot), ugliness: ugliness(s.rows), counts: tally(s.rows), sweaters: wardrobe(s.rows).map(({ rows, ...w }) => w), designs: DESIGNS.map(d => d.name), season: s.season || '', seasons: Object.entries(SEASONS).map(([id, d]) => ({ id, name: d.name })), names: s.names || {}, family: familyTable(s) }; };
   // Keeps the recording, or the one in progress, so asking twice costs once.
   const record = (text, voice, file) => {
     const key = `${voice}:${text}`;
@@ -117,11 +118,11 @@ export function createServer(cfg) {
     // Certain outcomes: from a button, or from a sentence that leaves no doubt.
     // Nothing here waits for the model, so the sweater can move at once.
     let owed = null;                                 // the change she still has to remark on
-    const settle = (text, action) => {
-      const was = store.read(), changes = store.apply([action]).filter(c => ['kept', 'broken', 'postponed', 'repeats'].includes(c.type));
+    const settle = (text, action, apply = () => store.apply([action], null, action.outcome === 'kept' ? text : '')) => {
+      const was = store.read(), changes = (apply() || []).filter(c => ['kept', 'broken', 'postponed', 'repeats'].includes(c.type));
       if (!changes.length) return null;
       held = null; const said = store.say('you', text), kind = changes[0].type, n = crypto.randomInt(QUICK[kind].length);
-      before = { was, last: said.id }; const soft = tender(changes[0].text); owed = { ...changes[0], turn: said.id, gasp: soft ? '' : QUICK[kind][n] };
+      before = { was, last: said.id }; const soft = tender(changes[0].text); store.answer(''); owed = { ...changes[0], turn: said.id, words: text, gasp: soft ? '' : QUICK[kind][n] };
       store.comment(changes, soft ? 'Thank you for telling me, dear.' : QUICK[kind][n]);   // until her longer remark arrives
       return { changes, heard: text, react: said.id, quick: soft ? null : { id: `quick-${kind}-${n}`, text: QUICK[kind][n], mood: { kept: 'proud', broken: 'scandalized', postponed: 'suspicious' }[kind] }, state: state() };
     };
@@ -135,9 +136,20 @@ export function createServer(cfg) {
         if (done) return done;
       }
       if (tender(text)) return null;
-      const fact = plainly(text, store.read().promises);
-      return fact && settle(text, { type: 'resolve', ...fact });
+      const s = store.read(), open = s.promises.filter(p => p.status === 'open'), fact = plainly(text, s.promises); if (fact) { choosing = null; return settle(text, { type: 'resolve', ...fact }); }
+      // "Actually, I didn't," just after they said they had. If she has not asked about it, it has to sound like taking something back.
+      const last = s.checkins?.at(-1), fresh = last?.outcome === 'kept' && !last.replaced && Date.now() - Date.parse(last.at) < 3e5 && /^\W*(actually|no|wait|sorry|honestly|okay|ok|well|the truth|to be honest)\b|\b(lied|lying|fibbed|made (it|that) up|a lie|true)\b/i.test(text);
+      const boast = store.asking(s) || (fresh && { promise: last.promise }); if (boast && confesses(text)) return settle(text, {}, () => store.confess(boast.promise, bare(text)?.excuse || ''));
+      // "Which one, dear?" was her last word, and this names one.
+      if (choosing && Date.now() - choosing.at < 3e5) { const c = choosing; choosing = null; const w = new Set(key(text)), hits = open.filter(p => key(p.text).some(k => !['my', 'go', 'for'].includes(k) && w.has(k))); if (hits.length === 1 && text.split(' ').length < 9 && !/\b(not|no|will)\b|n't|'ll/i.test(text)) return settle(text, { type: 'resolve', id: hits[0].id, outcome: c.outcome, excuse: c.excuse }); }
+      const later = putOff(text) && meant(s, store.today(s)), move = later && plainMove(text, s.promises, store.today(s), later); if (move?.due > later.due) return settle(text, move);
+      const it = bare(text); if (!it || !open.length) return null;
+      const p = meant(s, store.today(s)); if (p) return settle(text, { type: 'resolve', id: p.id, ...it });
+      choosing = { ...it, at: Date.now() }; store.say('you', text);
+      const list = open.slice(0, 3).map(p => p.text), message = store.say('auntie', `Which one, dear? ${list.length > 1 ? `${list.slice(0, -1).join(', ')} or ${list.at(-1)}` : list[0]}${open.length > 3 ? ', or something else' : ''}?`, { mood: 'suspicious' }); before = null;
+      return { changes: [], heard: text, message: warm(message), state: state() };
     };
+    let choosing = null;
     const signed = (changes, text) => {
       const fresh = changes.filter(c => c.type === 'added'), again = fresh.length === 1 && everyIn(text, store.today());
       store.sign(fresh.map(c => c.promise), speaker);
@@ -148,7 +160,7 @@ export function createServer(cfg) {
         const b = before; before = null;
         if (!b) throw new Oops(409, 'There is nothing to take back.');
         // Something newer has happened, such as a scheduled voicemail. Do not wipe it.
-        const ok = store.update(s => { if (s.messages.at(-1)?.id !== b.last) return false; for (const k of ['promises', 'rows', 'facts', 'messages']) s[k] = b.was[k]; return true; });
+        const ok = store.update(s => { if (s.messages.at(-1)?.id !== b.last) return false; for (const k of ['promises', 'rows', 'facts', 'messages', 'checkins', 'asking']) s[k] = b.was[k]; return true; });
         if (!ok) throw new Oops(409, 'Too late to take that back, dear. Just tell me what I got wrong.');
     };
     // Questions about what is already written down. An answer does not get in the way of taking back the turn before it.
@@ -164,8 +176,9 @@ export function createServer(cfg) {
       return { heard: text, asked: kind, message: warm(m), state: state() };
     };
     const converse = async (text, heard) => {
-      held = null;
-      const was = store.read();
+      held = null; choosing = null;
+      const was = store.read(), still = unsettled(store, text);
+      if (still) { before = { was, last: still.message.id }; warm(still.message); return { ...still, heard: text, state: state() }; }
       const out = await hear(cfg, store, text, heard).catch(e => {
         console.error(new Date().toISOString(), e.message);
         throw new Oops(502, 'I dropped a stitch, dear, so nothing is written down yet. Your words are still in the box. Try again in a moment.', text);
@@ -193,7 +206,7 @@ export function createServer(cfg) {
         if (!job || job.turn !== id) return { message: null };
         owed = null;
         const stands = () => st === store && st.read().messages.some(m => m.id === id);
-        const message = await remark(cfg, st, job, stands, job.gasp);
+        const message = await remark(cfg, st, job, stands, job.gasp, job.words);
         if (!message) return { message: null };
         if (before?.last === id) before.last = message.id;
         warm(message);

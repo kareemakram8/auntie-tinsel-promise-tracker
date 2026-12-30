@@ -336,6 +336,10 @@ soundLabel();
 const STATUS = { pending: 'Waiting', kept: 'Kept', broken: 'Broken', excuse: 'Postponed' };
 const FACE = { pending: 'suspicious', kept: 'proud', broken: 'scandalized', excuse: 'disappointed' };
 let storyAt = 0;
+// What they told her when they answered for a promise. Nothing here was checked by anybody, so it says so.
+const LEVEL = { 'self-reported': 'self-reported', 'evidence-supported': 'supported by evidence', 'externally verified': 'confirmed by another service' };
+const PAST = { kept: 'Completed', broken: 'Not done', postponed: 'Put off', almost: 'Nearly done' };
+const heard = c => [c?.said && `“${c.said}”`, c?.answer && `“${c.answer}”`].filter(Boolean);
 function openStory(id, from) {
   storyAt = now.rows.findIndex(r => r.id === id); if (storyAt < 0) return;
   const r = now.rows[storyAt], p = now.promises.find(p => p.id === r.promise), open = p?.status === 'open';
@@ -343,17 +347,24 @@ function openStory(id, from) {
   $('storyTitle').textContent = r.text; $('storyStatus').textContent = STATUS[r.kind];
   $('storyPlace').textContent = `Row ${r.slot + 1}${now.sweaters.length > 1 ? ` of sweater ${now.sweaters.findIndex(w => w.n === r.sweater) + 1}` : ''}`;
   // What happened, in the order it happened.
-  const line = [], add = (day, text, kind = '') => line.push([day, text, kind]), said = e => e && e.text !== 'no excuse given' ? `You said: “${e.text}”` : 'You gave no excuse.';
+  const line = [], add = (day, text, kind = '', quotes = []) => line.push([day, text, kind, quotes]), said = e => e && e.text !== 'no excuse given' ? `You said: “${e.text}”` : 'You gave no excuse.';
   if (p) {
+    const about = now.checkins || [], mine = about.filter(c => c.promise === p.id), done = mine.findLast(c => c.outcome === 'kept' && !c.replaced);
     const last = p.status === 'broken' && p.excuses.at(-1)?.day === p.closed ? p.excuses.at(-1) : null;
     add(p.made, `You promised it for ${nice(p.firstDue || p.due)}.`);
     p.excuses.filter(e => e !== last).forEach(e => add(e.day, `You put it off. ${said(e)}`, 'excuse'));
+    mine.filter(c => c.outcome === 'almost').slice(-3).forEach(c => add(c.day, 'Nearly done.', 'excuse', heard(c)));
     if (p.nags) add('', `Auntie asked about it ${times(p.nags)}.`);
-    if (p.status === 'kept') add(p.closed, `You did it!${r.streak > 2 ? ` That made ${r.streak} kept in a row, so she knitted in gold stars.` : ''}`, 'kept');
+    if (p.status === 'kept') add(p.closed, `Completed, ${LEVEL[done?.verified] || LEVEL['self-reported']}.${r.streak > 2 ? ` That made ${r.streak} kept in a row, so she knitted in gold stars.` : ''}`, 'kept', heard(done));
+    mine.filter(c => c.replaced).slice(-1).forEach(c => add(c.day, 'You first said you did it, then put it right.', 'excuse'));
     if (p.status === 'broken') add(p.closed, `You didn't do it. ${said(last)}${r.again ? ` She has heard this one before${Number(r.again) > 1 ? `, ${times(Number(r.again))}` : ''}.` : ''}`, 'broken');
     if (open) add('', `${dueWords({ ...p, slips: 0 }, now.today)}. She is watching.`, 'pending');
   } else add(r.day, r.note ? `You said: “${r.note}”` : 'She knitted this row.', r.kind);
-  $('storyLine').replaceChildren(...line.map(([day, text, kind]) => { const li = el('li', kind); if (day) li.append(el('b', '', nice(day))); li.append(el('span', '', text)); return li; }));
+  $('storyLine').replaceChildren(...line.map(([day, text, kind, quotes]) => { const li = el('li', kind); if (day) li.append(el('b', '', nice(day))); li.append(el('span', '', text), ...quotes.map(q => el('q', '', q))); return li; }));
+  // The same promise on other days, newest first.
+  const same = t => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), twins = p ? now.promises.filter(q => q !== p && same(q.text) === same(p.text)).map(q => q.id) : [];
+  const before = (now.checkins || []).filter(c => twins.includes(c.promise) && !c.replaced).slice(-3).reverse();
+  $('storyBefore').hidden = !before.length; $('storyBefore').querySelector('ul').replaceChildren(...before.map(c => { const li = el('li'); li.append(el('b', '', nice(c.day)), el('span', '', `${PAST[c.outcome]}${c.outcome === 'kept' ? `, ${LEVEL[c.verified]}` : ''}.`), ...heard(c).slice(-1).map(q => el('q', '', q))); return li; }));
   const face = $('auntie').querySelector('.portrait').cloneNode(true); face.removeAttribute('role'); face.removeAttribute('aria-label'); $('storyFace').replaceChildren(face); $('storyFace').dataset.mood = FACE[r.kind];
   $('storySaid').textContent = r.comment ? `“${r.comment}”` : 'Auntie knitted this one before she started keeping notes.';
   $('older').disabled = storyAt === 0; $('newer').disabled = storyAt === now.rows.length - 1;
