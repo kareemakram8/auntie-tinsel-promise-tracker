@@ -10,4 +10,4 @@
 #extra table{width:100%;border-collapse:collapse;margin-bottom:14px}#extra th,#extra td{padding:8px;border-bottom:2px solid #1c144033;text-align:left}
 #reel{display:block;width:100%;max-height:52vh;object-fit:contain;border:var(--line);border-radius:14px;background:#dcdcff}
 .round,.whose{display:block;width:fit-content;font-weight:700;font-size:.95rem;margin:4px 0}.round:before{content:"↻ "}.whose{background:var(--ink);color:#fff;border-radius:99px;padding:2px 10px}
-.about .fix+.fix{margin-left:14px}
+.round-again{min-height:44px;min-width:46px;margin:-6px 0 -6px 8px;padding:8px 10px;background:none;box-shadow:none;color:var(--berry);text-decoration:underline;text-underline-offset:4px;font-size:.95rem;vertical-align:middle}

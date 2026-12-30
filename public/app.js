@@ -147,14 +147,14 @@ function renderPromises(s) {
     li.append(knitted, about);
     const soon = p.status === 'open' && p.due === s.today, why = p.excuses.findLast(e => e.text !== 'no excuse given');
     about.append(name, el('span', `when${late ? ' late' : soon ? ' soon' : ''}`, dueWords(p, s.today)));
+    if (p.status === 'open' && !telling) { const again = el('button', 'round-again', 'Repeat'); again.setAttribute('aria-label', `Repeat: ${p.text}`); again.onclick = () => document.dispatchEvent(new CustomEvent('auntie:repeat', { detail: p })); about.append(again); }
     if (p.repeat) about.append(el('span', 'round', { daily: 'Every day', weekdays: 'Every weekday', weekly: `Every ${new Date(p.due + 'T12:00:00Z').toLocaleDateString('en', { weekday: 'long', timeZone: 'UTC' })}` }[p.repeat]));
     if (whose[p.by]) about.append(el('span', 'whose', whose[p.by]));
     if (why && p.status !== 'kept') about.append(el('span', 'why', `You said: “${why.text}”`));
     if (p.status === 'open') {
       const quick = el('div', 'quick'); quick.append(...answers(p, s.today, label => `${label}: ${p.text}`));
       const fixIt = el('button', 'fix', 'Fix'); fixIt.setAttribute('aria-label', `Fix: ${p.text}`); fixIt.onclick = () => amend(p);
-      const again = el('button', 'fix', 'Repeat'); again.setAttribute('aria-label', `Repeat: ${p.text}`); again.onclick = () => document.dispatchEvent(new CustomEvent('auntie:repeat', { detail: p }));
-      about.append(quick, fixIt, ...(telling ? [] : [again]));
+      about.append(quick, fixIt);
     }
     return li;
   }));
