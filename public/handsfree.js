@@ -1,6 +1,6 @@
 // Hands-free: press once, then simply talk. She hears when you stop, answers, and listens again.
 // Nothing leaves this device until somebody speaks, and her ears close while she talks.
-import { $, api, player, say, hush, wake, unwait, turn, react, sway, now, busy, telling, loud, MIC } from './app.js';
+import { $, api, player, say, hush, wake, unwait, turn, react, sway, now, busy, telling, loud, hearing, loudness, MIC } from './app.js';
 
 const NOTE = $('handsNote').textContent, QUIET = 1500, LONGEST = 45000, FRESH = 8000, IDLE = 120000;   // milliseconds
 let on = null;                                          // { stream, room, meter, lock }
@@ -14,17 +14,12 @@ async function settled(me) { for (let calm = 0; calm < 5 && on === me;) { await 
 async function hear(me) {
   const chunks = [], rec = new MediaRecorder(me.stream, { audioBitsPerSecond: 128000 }), wave = new Float32Array(me.meter.fftSize), began = performance.now();
   rec.ondataavailable = e => chunks.push(e.data); const over = new Promise(ok => { rec.onstop = ok; });
-  rec.start(); let voiced = 0, since = 0, quietAt = 0, peak = 0, spoke = false;
+  rec.start(); const follow = hearing(QUIET, LONGEST, me); let spoke = false;
   while (on === me && !busy) {
     await nap(50); me.meter.getFloatTimeDomainData(wave);
-    const t = performance.now(), v = Math.sqrt(wave.reduce((n, x) => n + x * x, 0) / wave.length), bar = Math.max(.012, me.hum * 3); loud(Math.min(1, v * 6));
-    if (!spoke) {
-      if (v > bar) { if (++voiced >= 4) { spoke = true; since = quietAt = t; peak = v; $('talkLabel').textContent = 'I can hear you'; } }
-      else { voiced = Math.max(0, voiced - 1); me.hum = Math.min(.02, me.hum * .95 + v * .05); if (t - began > FRESH) break; }
-    } else {
-      peak = Math.max(peak * .995, v); if (v > Math.max(bar * .7, peak * .15)) quietAt = t;
-      if (t - quietAt > QUIET || t - since > LONGEST) break;
-    }
+    const t = performance.now(), v = loudness(wave), state = follow(v, t); loud(Math.min(1, v * 6));
+    if (state === 'speaking' && !spoke) { spoke = true; $('talkLabel').textContent = 'I can hear you'; }
+    if (state === 'done' || (!spoke && t - began > FRESH)) break;
   }
   loud(0); if (rec.state === 'recording') rec.stop(); await over;
   return spoke && on === me ? new Blob(chunks, { type: rec.mimeType || 'audio/webm' }) : null;

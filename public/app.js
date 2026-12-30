@@ -496,6 +496,20 @@ $('type').onsubmit = async e => {
   const known = intent && text.startsWith(intent.start.replace(/ because $/, '')) ? intent : null; intent = null;
   const r = await tell(known ? { text, act: { id: known.id, outcome: known.outcome, due: known.due, excuse: text.slice(known.start.length - ' because '.length).replace(/^[\s,.;:]*(because)?\s*/i, '') } } : { text }); if (r && !r.unsure) $('text').value = '';
 };
+// Tells speech from the room it is in. Give it the loudness and the time; it answers 'waiting', 'speaking' or 'done'.
+export function hearing(quiet, longest = 45000, memory = { hum: .004 }) {
+  let voiced = 0, since = 0, last = 0, peak = 0;
+  return (v, t) => {
+    const bar = Math.max(.012, memory.hum * 3);
+    if (!since) {
+      if (v > bar) { if (++voiced >= 4) { since = last = t; peak = v; return 'speaking'; } } else { voiced = Math.max(0, voiced - 1); memory.hum = Math.min(.02, memory.hum * .95 + v * .05); }
+      return 'waiting';
+    }
+    peak = Math.max(peak * .999, v); if (v > Math.max(bar * .7, peak * .25)) last = t;      // a phone turns the room up when you go quiet, so quiet is judged against your own voice
+    return t - last > quiet || t - since > longest ? 'done' : 'speaking';
+  };
+}
+export const loudness = wave => Math.sqrt(wave.reduce((n, x) => n + x * x, 0) / wave.length);
 $('talk').onclick = async () => {
   if (recorder?.state === 'recording') { const r = recorder; setTimeout(() => r.state === 'recording' && r.stop(), 350); return; }  // keep the last word
   wake(); hush(); $('error').textContent = '';
@@ -507,9 +521,13 @@ $('talk').onclick = async () => {
   // Shows that the microphone really hears you.
   let ears, beat;
   try {
-    ears = new AudioContext(); const meter = ears.createAnalyser(), wave = new Uint8Array(meter.fftSize = 512);
+    ears = new AudioContext(); const meter = ears.createAnalyser(), wave = new Uint8Array(meter.fftSize = 512), sound = new Float32Array(1024), follow = hearing(1800, 58000), mine = recorder; meter.fftSize = 1024;
     ears.createMediaStreamSource(stream).connect(meter);
-    beat = setInterval(() => { meter.getByteTimeDomainData(wave); level = Math.min(1, Math.max(...wave.map(v => Math.abs(v - 128))) / 50); for (const id of ['talk', 'auntie']) $(id).style.setProperty('--level', level.toFixed(2)); }, 80);
+    beat = setInterval(() => { meter.getByteTimeDomainData(wave); level = Math.min(1, Math.max(...wave.map(v => Math.abs(v - 128))) / 50); for (const id of ['talk', 'auntie']) $(id).style.setProperty('--level', level.toFixed(2));
+      // When you stop talking, she stops listening. A tap still ends it sooner.
+      meter.getFloatTimeDomainData(sound); const state = follow(loudness(sound), performance.now());
+      if (state === 'speaking' && $('talkLabel').textContent !== 'I can hear you') $('talkLabel').textContent = 'I can hear you';
+      if (state === 'done' && mine.state === 'recording') mine.stop(); }, 50);
   } catch {}                                          // the meter is a nicety; recording is not
   const limit = setTimeout(() => recorder.state === 'recording' && recorder.stop(), 60000), began = Date.now();
   const tell = () => { const t = Math.floor((Date.now() - began) / 1000); $('clock').textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; }, ticking = setInterval(tell, 500); tell();
@@ -523,7 +541,7 @@ $('talk').onclick = async () => {
     const type = recorder.mimeType || 'audio/webm';
     turn(() => api('voice', { method: 'POST', headers: { 'content-type': type }, body: new Blob(chunks, { type }) }), 'Listening back to you...').then(react);
   };
-  recorder.start(); $('talk').setAttribute('aria-pressed', 'true'); $('talkLabel').textContent = 'Tap when done'; $('cancel').hidden = false; $('type').hidden = true; $('dock').classList.add('live'); $('confirm').hidden = true; $('clock').hidden = false; $('auntie').classList.add('listening'); wait("I'm listening, dear. Take your time."); sway();
+  recorder.start(); $('talk').setAttribute('aria-pressed', 'true'); $('talkLabel').textContent = "Just talk, I'll hear when you stop"; $('cancel').hidden = false; $('type').hidden = true; $('dock').classList.add('live'); $('confirm').hidden = true; $('clock').hidden = false; $('auntie').classList.add('listening'); wait("I'm listening, dear. Take your time."); sway();
 };
 $('voicemail').onclick = async () => { wake(); const m = unread[0]; say(m); try { await render(await post('read', { id: m.id })); } catch (e) { $('error').textContent = e.message; } };
 $('yes').onclick = () => { wake(); tell({ text: 'yes' }); };
