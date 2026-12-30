@@ -39,7 +39,7 @@ async function render(s) {
   const one = s.sweaters.find(w => w.n === shown) || { counts: s.counts, ugliness: 0, title: '' }, { kept, broken, excuse, pending } = one.counts;
   const settled = kept + broken + excuse, ever = s.counts.kept + s.counts.broken + s.counts.excuse, left = 5 - settled - pending;
   document.querySelector('.tag').hidden = !settled; $('score').textContent = one.ugliness + '%';
-  $('design').textContent = s.designs[shown % s.designs.length];
+  $('design').textContent = one.design || s.designs[shown % s.designs.length];
   $('verdict').textContent = one.title ? `“${one.title}”` : settled ? verdict(one.ugliness) : pending ? 'Still on the needles.' : '';
   const parts = [[kept, 'kept'], [broken, 'broken'], [excuse, 'postponed'], [pending, 'waiting']].filter(([n]) => n).map(([n, w]) => `${n} ${w}`);
   $('tally').textContent = parts.join(', ');
@@ -62,6 +62,7 @@ async function render(s) {
   layStrand();
   const at = s.sweaters.findIndex(w => w.n === shown), all = s.sweaters.length;
   $('shelf').hidden = all < 2; $('shelfText').textContent = `Sweater ${at + 1} of ${all}`;
+  document.dispatchEvent(new CustomEvent('auntie:state', { detail: s }));
   $('olderSweater').disabled = at < 1; $('newerSweater').disabled = at === all - 1;
 }
 // ---- The ceremony. Five promises, five outcomes, one name nobody asked for.
@@ -134,7 +135,7 @@ $('more').onclick = () => {
 };
 function renderPromises(s) {
   const finished = s.promises.filter(p => p.status !== 'open').map((p, i) => [p, i]).sort(([a, i], [b, j]) => (b.closed || '').localeCompare(a.closed || '') || j - i).map(([p]) => p);
-  const items = [...s.promises.filter(p => p.status === 'open').sort((a, b) => a.due.localeCompare(b.due)), ...finished.slice(0, finished.length < FEW + WORTH || finished.length - finishedShown < WORTH ? finished.length : finishedShown)];
+  const whose = Object.keys(s.names || {}).length > 1 ? s.names : {}, items = [...s.promises.filter(p => p.status === 'open').sort((a, b) => a.due.localeCompare(b.due)), ...finished.slice(0, finished.length < FEW + WORTH || finished.length - finishedShown < WORTH ? finished.length : finishedShown)];
   const shownNow = items.length - s.promises.filter(p => p.status === 'open').length, left = finished.length - shownNow;
   $('more').hidden = finished.length < FEW + WORTH;
   $('more').textContent = left > 0 ? `Show ${Math.min(left, BATCH)} older ${left === 1 ? 'promise' : 'promises'}` : 'Show fewer';
@@ -146,6 +147,9 @@ function renderPromises(s) {
     li.append(knitted, about);
     const soon = p.status === 'open' && p.due === s.today, why = p.excuses.findLast(e => e.text !== 'no excuse given');
     about.append(name, el('span', `when${late ? ' late' : soon ? ' soon' : ''}`, dueWords(p, s.today)));
+    if (p.status === 'open' && !telling) { const again = el('button', 'round-again', 'Repeat'); again.setAttribute('aria-label', `Repeat: ${p.text}`); again.onclick = () => document.dispatchEvent(new CustomEvent('auntie:repeat', { detail: p })); about.append(again); }
+    if (p.repeat) about.append(el('span', 'round', { daily: 'Every day', weekdays: 'Every weekday', weekly: `Every ${new Date(p.due + 'T12:00:00Z').toLocaleDateString('en', { weekday: 'long', timeZone: 'UTC' })}` }[p.repeat]));
+    if (whose[p.by]) about.append(el('span', 'whose', whose[p.by]));
     if (why && p.status !== 'kept') about.append(el('span', 'why', `You said: “${why.text}”`));
     if (p.status === 'open') {
       const quick = el('div', 'quick'); quick.append(...answers(p, s.today, label => `${label}: ${p.text}`));
@@ -367,7 +371,7 @@ $('older').onclick = () => openStory(now.rows[storyAt - 1].id); $('newer').oncli
 $('storyClose').onclick = () => $('story').close(); $('speechClose').onclick = () => $('speech').close();
 $('speech').onclose = () => hush();
 
-const SAID = { added: c => `${c.slot === 0 && c.sweater ? 'Your sweater is full, so she cast on a new one' : 'New row started'}: ${c.text}, due ${nice(c.due)}`, already: c => `Already on her list: ${c.text}`, kept: c => `Kept: ${c.text}`, broken: c => `Broken: ${c.text}`, postponed: c => `Moved to ${nice(c.due)}: ${c.text}`, corrected: c => `Corrected: ${c.text}, due ${nice(c.due)}`, forgotten: c => `Taken off the list: ${c.text}`, full: () => 'Her notebook is full' };
+const SAID = { added: c => `${c.slot === 0 && c.sweater ? 'Your sweater is full, so she cast on a new one' : 'New row started'}: ${c.text}, due ${nice(c.due)}`, already: c => `Already on her list: ${c.text}`, kept: c => `Kept: ${c.text}`, broken: c => `Broken: ${c.text}`, postponed: c => `Moved to ${nice(c.due)}: ${c.text}`, corrected: c => `Corrected: ${c.text}, due ${nice(c.due)}`, forgotten: c => `Taken off the list: ${c.text}`, full: () => 'Her notebook is full', repeats: c => `Next time: ${c.text}, ${nice(c.due)}` };
 function showChanges(list = []) { $('changes').replaceChildren(...list.map(c => el('li', c.type === 'broken' ? 'bad' : c.type === 'postponed' ? 'slip' : 'good', SAID[c.type](c)))); }
 
 let lastSaid = null;
@@ -377,8 +381,8 @@ const unwait = () => { $('caption').classList.remove('pending'); $('caption').te
 function wait(text) { $('again').hidden = true; $('caption').textContent = text; $('caption').classList.add('pending'); }
 function show(m) {
   const a = $('auntie'); a.classList.remove('react'); void a.offsetWidth; a.dataset.mood = m.mood || 'cheerful'; if (m.id) a.classList.add('react');
-  lastSaid = m.id && !m.toast && !m.id.startsWith('quick-') ? m : null; $('again').hidden = !lastSaid;
-  $('caption').classList.remove('pending'); $('caption').textContent = words = m.toast ? 'I gave a toast in your honour, dear. There was barely a dry eye.' : m.text;
+  lastSaid = m.id && !m.toast && !m.letter && !m.id.startsWith('quick-') ? m : null; $('again').hidden = !lastSaid;
+  $('caption').classList.remove('pending'); $('caption').textContent = words = m.toast ? 'I gave a toast in your honour, dear. There was barely a dry eye.' : m.letter ? 'I have read my Christmas letter aloud. I changed nothing. I regret nothing.' : m.who === 'marjorie' ? `Marjorie: ${m.text}` : m.text;
 }
 // The brass plate under her chair says what she is doing, or how she feels about you.
 const PLATE = { cheerful: 'Delighted', proud: 'Proud of you', smug: 'Knew it', suspicious: 'Suspicious', scandalized: 'Scandalized', disappointed: 'Disappointed', gentle: 'All heart' };
@@ -664,7 +668,7 @@ $('log').onclick = () => {
   let day = ''; const items = [];
   for (const m of now.messages) {
     if (m.day !== day) { day = m.day; items.push(el('li', 'date', day === now.today ? 'Today' : nice(day))); }
-    const li = el('li', m.role); if (m.voicemail || m.toast) li.append(el('small', '', m.toast ? 'Christmas toast' : 'Voicemail')); li.append(m.text); items.push(li);
+    const li = el('li', m.role); if (m.voicemail || m.toast || m.letter || m.who) li.append(el('small', '', m.who ? 'Marjorie' : m.toast ? 'Christmas toast' : m.letter ? 'Christmas letter' : 'Voicemail')); li.append(m.text); items.push(li);
   }
   $('logList').replaceChildren(...(items.length ? items : [el('li', 'auntie', 'Nothing yet. Say hello, dear.')]));
   $('logbox').showModal(); $('logbox').scrollTop = $('logbox').scrollHeight;
@@ -699,3 +703,6 @@ let knownHere = false; try { knownHere = localStorage.getItem('auntie-in') === '
 if (!knownHere) showDoor();                             // visitors see the landing page at once
 start().catch(e => { if ($('room').hidden) { showDoor(); $('meetError').textContent = e.message; } }).then(knock);
 setInterval(async () => { if (!busy && !telling && !document.querySelector('dialog[open]') && recorder?.state !== 'recording' && !$('room').hidden) try { const s = await api('state'); if (s.locked) showDoor(); else await render(s); } catch {} }, 60000);
+
+// What public/extras.js needs. `now` is a live view of the last state drawn.
+export { $, el, api, post, render, say, hush, wake, turn, nice, verdict, now, shown, telling };
