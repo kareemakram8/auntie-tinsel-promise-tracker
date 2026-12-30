@@ -49,7 +49,7 @@ fly sprites config update -s auntie-tinsel --url-auth public --public-service au
 fly sprites info -s auntie-tinsel
 ```
 
-If those options differ in your flyctl version, run `fly sprites config update --help`, or make the `auntie` service public in the dashboard. Your own sweater still asks for your passcode; visitors get their own. The microphone needs the https address.
+If those options differ in your flyctl version, run `fly sprites config update --help`, or make the `auntie` service public in the dashboard. To open your own sweater, add `#owner` to the end of the address and type your passcode. Visitors press Meet Auntie and get their own. The microphone needs the https address.
 
 ## 5. Schedule the nagging (on your computer)
 

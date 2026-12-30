@@ -477,7 +477,9 @@ document.querySelectorAll('[data-meet]').forEach(b => { b.onclick = async () => 
   if (entering) return; entering = true; $('meetError').textContent = '';
   try { if ((await api('state')).locked) await post('guest'); await start(); scrollTo(0, 0); } catch (e) { $('meetError').textContent = e.message; } finally { entering = false; }
 }; });
-$('ownerDoor').onclick = () => showDoor(true);
+// The owner has no button: adding #owner to the address asks for the passcode. The passcode is what protects the sweater, not the address.
+const knock = () => { if (location.hash === '#owner' && (!now || now.guest)) showDoor(true); };
+addEventListener('hashchange', knock); $('knockbox').addEventListener('close', () => { if (location.hash === '#owner') history.replaceState(null, '', location.pathname); });
 document.querySelectorAll('[data-watch]').forEach(b => { b.onclick = () => { $('knockbox').close(); tellStory(Number(b.dataset.watch)); }; });
 $('knockClose').onclick = () => $('knockbox').close(); $('welcome').onclick = () => { hush(); showDoor(); remember(true); scrollTo(0, 0); };
 $('knock').onsubmit = async e => {
@@ -695,5 +697,5 @@ async function start(ask) {
 }
 let knownHere = false; try { knownHere = localStorage.getItem('auntie-in') === '1'; } catch {}
 if (!knownHere) showDoor();                             // visitors see the landing page at once
-start().catch(e => { if ($('room').hidden) { showDoor(true); $('doorError').textContent = e.message; } });
+start().catch(e => { if ($('room').hidden) { showDoor(); $('meetError').textContent = e.message; } }).then(knock);
 setInterval(async () => { if (!busy && !telling && !document.querySelector('dialog[open]') && recorder?.state !== 'recording' && !$('room').hidden) try { const s = await api('state'); if (s.locked) showDoor(); else await render(s); } catch {} }, 60000);
