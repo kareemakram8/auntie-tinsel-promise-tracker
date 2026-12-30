@@ -625,3 +625,11 @@ test('she counts repeats correctly', async () => {
   const { agree } = await import('../lib/auntie.js'), c = again => [{ type: 'broken', text: 'run', again }], line = "Raining again, is it? That's the third time I've heard it, darling. I've marked it broken, so tell me what you'd like to promise next.";
   assert.ok(!/third/.test(agree(line, c(1)))); assert.equal(agree(line, c(2)), line); assert.equal(agree('Resolving that one as kept, dear.', [{ type: 'kept' }]), 'Marking that one as kept, dear.');
 });
+test('the front page shows ready-made pictures, never the live drawings that made it crawl', async () => {
+  const s = createServer(cfg({ mock: true })), u = await up(s);
+  try {
+    const page = await (await fetch(u + '/')).text(), pics = [...page.matchAll(/<img[^>]*src="([^"]+)"/g)].map(m => m[1]).filter(p => /sample|design-/.test(p));
+    assert.ok(pics.length >= 8);
+    for (const p of pics) { assert.match(p, /\.webp$/); const r = await fetch(u + p), b = await r.arrayBuffer(); assert.equal(r.headers.get('content-type'), 'image/webp'); assert.ok(b.byteLength > 5e3 && b.byteLength < 15e4, p); }
+  } finally { s.close(); }
+});

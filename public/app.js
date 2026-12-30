@@ -605,6 +605,9 @@ $('reset').onclick = async () => {
 };
 // On a phone, a smaller ball of yarn follows you down the page.
 $('dock').onclick = () => $('talk').click();
+// The fire and the lights rest while nobody can see them.
+const rest = new IntersectionObserver(all => all.forEach(e => e.target.classList.toggle('still', !e.isIntersecting)));
+for (const id of ['hearth', 'woods']) rest.observe($(id));
 new IntersectionObserver(([e]) => { $('dock').hidden = $('room').hidden || !narrow.matches || e.isIntersecting; }).observe($('talk'));
 $('hints').onclick = e => { if (e.target.tagName === 'BUTTON' && e.target.id !== 'watch') draft(e.target.textContent); };
 let lastToast;
