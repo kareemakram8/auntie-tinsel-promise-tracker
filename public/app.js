@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id);
 const player = new Audio();
 const MIC = { audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } };
-let recorder, busy = false, unread = [], now = null;
+let busy = false, unread = [], now = null;
 const calm = matchMedia('(prefers-reduced-motion: reduce)'), narrow = matchMedia('(max-width: 900px)');
 
 const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || '';   // so her "tomorrow" is your tomorrow
@@ -395,8 +395,16 @@ const clip = async (id, n) => {
   const res = await fetch(`/api/speech/${id}/${n}`);
   if (res.status === 204) return null;
   if (!res.ok) throw new Error();
-  return { parts: Number(res.headers.get('x-parts')) || 1, url: URL.createObjectURL(await res.blob()) };
+  const sound = await res.blob();
+  return { parts: Number(res.headers.get('x-parts')) || 1, url: URL.createObjectURL(sound), end: await lastWord(sound).catch(() => 0) };
 };
+// Where the talking ends in a clip. The silence after it is skipped when more is coming.
+let scissors;
+async function lastWord(blob) {
+  scissors ??= new OfflineAudioContext(1, 1, 22050); const b = await scissors.decodeAudioData(await blob.arrayBuffer()), d = b.getChannelData(0), step = Math.round(b.sampleRate / 100);
+  let i = d.length; for (; i > 0; i -= step) { let top = 0; for (let k = Math.max(0, i - step); k < i; k++) top = Math.max(top, Math.abs(d[k])); if (top > .01) break; }
+  return i > 0 ? i / b.sampleRate + .22 : 0;            // a breath between sentences
+}
 // Her words appear as she starts to speak, or after a moment if her voice is slow.
 async function say(m) {
   hush(); const mine = speaking;
@@ -411,7 +419,10 @@ async function say(m) {
       if (!c) return mineReveal();
       now = n + 1 < c.parts ? clip(m.id, n + 1) : null; now?.catch(() => {});
       player.src = c.url;
-      const done = new Promise((ok, no) => { player.onended = ok; player.onerror = no; });
+      const done = new Promise((ok, no) => {
+        player.onended = ok; player.onerror = no;
+        if (c.end && now) { const watch = setInterval(() => { if (mine !== speaking || player.ended) clearInterval(watch); else if (player.currentTime >= c.end) { clearInterval(watch); ok(); } }, 30); }
+      });
       await player.play();
       if (n === 0) mineReveal();
       await done; URL.revokeObjectURL(c.url);
@@ -496,35 +507,21 @@ $('type').onsubmit = async e => {
   const known = intent && text.startsWith(intent.start.replace(/ because $/, '')) ? intent : null; intent = null;
   const r = await tell(known ? { text, act: { id: known.id, outcome: known.outcome, due: known.due, excuse: text.slice(known.start.length - ' because '.length).replace(/^[\s,.;:]*(because)?\s*/i, '') } } : { text }); if (r && !r.unsure) $('text').value = '';
 };
-$('talk').onclick = async () => {
-  if (recorder?.state === 'recording') { const r = recorder; setTimeout(() => r.state === 'recording' && r.stop(), 350); return; }  // keep the last word
-  wake(); hush(); $('error').textContent = '';
-  let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia(MIC); }
-  catch (e) { $('error').textContent = e.name === 'NotFoundError' ? "I can't find a microphone. You can type to me instead." : "I can't hear you. Allow the microphone in your browser's address bar, or type to me instead."; return; }
-  const chunks = []; recorder = new MediaRecorder(stream, { audioBitsPerSecond: 128000 });
-  recorder.ondataavailable = e => chunks.push(e.data);
-  // Shows that the microphone really hears you.
-  let ears, beat;
-  try {
-    ears = new AudioContext(); const meter = ears.createAnalyser(), wave = new Uint8Array(meter.fftSize = 512);
-    ears.createMediaStreamSource(stream).connect(meter);
-    beat = setInterval(() => { meter.getByteTimeDomainData(wave); level = Math.min(1, Math.max(...wave.map(v => Math.abs(v - 128))) / 50); for (const id of ['talk', 'auntie']) $(id).style.setProperty('--level', level.toFixed(2)); }, 80);
-  } catch {}                                          // the meter is a nicety; recording is not
-  const limit = setTimeout(() => recorder.state === 'recording' && recorder.stop(), 60000), began = Date.now();
-  const tell = () => { const t = Math.floor((Date.now() - began) / 1000); $('clock').textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; }, ticking = setInterval(tell, 500); tell();
-  let dropped = false; const stopKey = e => { if (e.key === 'Escape') $('cancel').click(); };
-  $('cancel').onclick = () => { dropped = true; recorder.stop(); }; addEventListener('keydown', stopKey);
-  recorder.onstop = () => {
-    $('cancel').hidden = true; $('type').hidden = false; removeEventListener('keydown', stopKey);
-    clearTimeout(limit); clearInterval(beat); clearInterval(ticking); $('clock').hidden = true; $('auntie').classList.remove('listening'); ears?.close(); stream.getTracks().forEach(t => t.stop());
-    level = 0; $('dock').classList.remove('live'); $('talk').setAttribute('aria-pressed', 'false'); 
-    if (dropped) { unwait(); $('talkLabel').textContent = 'Tap to talk'; $('talk').focus({ preventScroll: true }); return; }
-    const type = recorder.mimeType || 'audio/webm';
-    turn(() => api('voice', { method: 'POST', headers: { 'content-type': type }, body: new Blob(chunks, { type }) }), 'Listening back to you...').then(react);
+// Tells speech from the room it is in. Give it the loudness and the time; it answers 'waiting', 'speaking' or 'done'.
+export function hearing(quiet, longest = 45000, memory = { hum: .004 }) {
+  let voiced = 0, since = 0, last = 0, peak = 0;
+  return (v, t) => {
+    const bar = Math.max(.012, memory.hum * 3);
+    if (!since) {
+      if (v > bar) { if (++voiced >= 4) { since = last = t; peak = v; return 'speaking'; } } else { voiced = Math.max(0, voiced - 1); memory.hum = Math.min(.02, memory.hum * .95 + v * .05); }
+      return 'waiting';
+    }
+    peak = Math.max(peak * .999, v); if (v > Math.max(bar * .7, peak * .25)) last = t;      // a phone turns the room up when you go quiet, so quiet is judged against your own voice
+    return t - last > quiet || t - since > longest ? 'done' : 'speaking';
   };
-  recorder.start(); $('talk').setAttribute('aria-pressed', 'true'); $('talkLabel').textContent = 'Tap when done'; $('cancel').hidden = false; $('type').hidden = true; $('dock').classList.add('live'); $('confirm').hidden = true; $('clock').hidden = false; $('auntie').classList.add('listening'); wait("I'm listening, dear. Take your time."); sway();
-};
+}
+export const loudness = wave => Math.sqrt(wave.reduce((n, x) => n + x * x, 0) / wave.length);
+// The big yarn itself lives in handsfree.js: tap once, then just talk.
 $('voicemail').onclick = async () => { wake(); const m = unread[0]; say(m); try { await render(await post('read', { id: m.id })); } catch (e) { $('error').textContent = e.message; } };
 $('yes').onclick = () => { wake(); tell({ text: 'yes' }); };
 $('no').onclick = () => { hush(); $('confirm').hidden = true; fix(asked, 'Type what you really said, then press Tell her. Or tap the yarn and say it again.'); };
@@ -702,7 +699,7 @@ async function start(ask) {
 let knownHere = false; try { knownHere = localStorage.getItem('auntie-in') === '1'; } catch {}
 if (!knownHere) showDoor();                             // visitors see the landing page at once
 start().catch(e => { if ($('room').hidden) { showDoor(); $('meetError').textContent = e.message; } }).then(knock);
-setInterval(async () => { if (!busy && !telling && !document.querySelector('dialog[open]') && recorder?.state !== 'recording' && !$('room').hidden) try { const s = await api('state'); if (s.locked) showDoor(); else await render(s); } catch {} }, 60000);
+setInterval(async () => { if (!busy && !telling && !document.querySelector('dialog[open]') && !document.body.classList.contains('free') && !$('room').hidden) try { const s = await api('state'); if (s.locked) showDoor(); else await render(s); } catch {} }, 60000);
 
 // What public/extras.js needs. `now` is a live view of the last state drawn.
 export { $, el, api, post, player, render, say, hush, wake, wait, unwait, turn, react, sway, nice, verdict, now, shown, telling, busy, MIC };
