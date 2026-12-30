@@ -10,7 +10,7 @@ import { gzipSync } from 'node:zlib';
 import { story, LINES } from './lib/story.js';
 import { DESIGNS, SEASONS } from './lib/designs.js';
 import { vapid, validSub, reminders, setReminders } from './lib/push.js';
-import { HELP, askedFor, describe, readList } from './lib/spoken.js';
+import { HELP, askedFor, describe, parting, readList } from './lib/spoken.js';
 import { Keys, familyTable, letter, marjorie, nameOf, numbers } from './lib/extras.js';
 import { listen, speak, pieces, key, VOICES, SAMPLE, HEARING } from './lib/voice.js';
 import { sweater, scrap, ugliness, tally, wardrobe } from './lib/sweater.js';
@@ -143,6 +143,7 @@ export function createServer(cfg) {
       store.sign(fresh.map(c => c.promise), speaker);
       if (again) { const p = store.setRepeat(fresh[0].promise, again.every, again.due); if (p) Object.assign(fresh[0], { text: p.text, due: p.due, every: p.repeat }); }
     };
+    const leaving = (rest, out) => rest && !out.unsure ? { ...out, bye: true } : out;      // she answers first, then her ears close
     const takeBack = () => {
         const b = before; before = null;
         if (!b) throw new Oops(409, 'There is nothing to take back.');
@@ -184,7 +185,7 @@ export function createServer(cfg) {
       'POST /api/say': async req => {
         const sent = JSON.parse(await body(req, 1e4)), text = clean(sent.text, 1000);
         if (!text) throw new Oops(400, 'Say something, dear.');
-        return inTurn(async () => { spend(); speaker = who(req); return (!sent.act && tellThem(text)) || certain(text, sent.act) || answered(text) || converse(text); });
+        return inTurn(async () => { spend(); speaker = who(req); const rest = !sent.act && parting(text), t = rest || text; return leaving(rest, (!sent.act && tellThem(t)) || certain(t, sent.act) || answered(t) || await converse(t)); });
       },
       // Her remark on something already settled. It runs beside other turns, so it never holds up the next one.
       'POST /api/react': async req => {
@@ -206,11 +207,9 @@ export function createServer(cfg) {
         return inTurn(async () => {
           spend(); speaker = who(req);
           const heard = await listen(cfg, clip, type, store.read().promises.filter(p => p.status === 'open').map(p => p.text));
-          const text = clean(heard.text, 1000);
+          const all = clean(heard.text, 1000), rest = parting(all), text = rest || all;
           if (!text) throw new Oops(422, "I couldn't make that out. Speak up, dear.");
-          const reply = tellThem(text) || answered(text);
-          if (reply) return reply;
-          return (!heard.unsure && certain(text)) || converse(text, heard);
+          return leaving(rest, tellThem(text) || answered(text) || (!heard.unsure && certain(text)) || await converse(text, heard));
         });
       },
       // Takes back the last turn, for when she misheard. Spending is not refunded.
