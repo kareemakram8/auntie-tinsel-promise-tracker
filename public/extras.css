@@ -11,3 +11,7 @@
 #reel{display:block;width:100%;max-height:52vh;object-fit:contain;border:var(--line);border-radius:14px;background:#dcdcff}
 .round,.whose{display:block;width:fit-content;font-weight:700;font-size:.95rem;margin:4px 0}.round:before{content:"↻ "}.whose{background:var(--ink);color:#fff;border-radius:99px;padding:2px 10px}
 .round-again{min-height:44px;min-width:46px;margin:-6px 0 -6px 8px;padding:8px 10px;background:none;box-shadow:none;color:var(--berry);text-decoration:underline;text-underline-offset:4px;font-size:.95rem;vertical-align:middle}
+/* Hands-free */
+#handsrow{text-align:center;margin:0 auto 14px;max-width:420px}#handsNote{margin:8px 0 0;font-size:.95rem}
+#hands[aria-pressed=true]{background:var(--ink);--patch:var(--ink);color:#fff;box-shadow:0 0 0 2.5px var(--ink),0 4px 0 2px var(--ink),inset 0 0 0 4px var(--ink),inset 0 0 0 5px #fff8}
+.story #handsrow{display:none}.free #type,.free #hints,.free #cancel{display:none!important}

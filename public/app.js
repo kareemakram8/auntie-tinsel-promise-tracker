@@ -705,4 +705,5 @@ start().catch(e => { if ($('room').hidden) { showDoor(); $('meetError').textCont
 setInterval(async () => { if (!busy && !telling && !document.querySelector('dialog[open]') && recorder?.state !== 'recording' && !$('room').hidden) try { const s = await api('state'); if (s.locked) showDoor(); else await render(s); } catch {} }, 60000);
 
 // What public/extras.js needs. `now` is a live view of the last state drawn.
-export { $, el, api, post, render, say, hush, wake, turn, nice, verdict, now, shown, telling };
+export { $, el, api, post, player, render, say, hush, wake, wait, unwait, turn, react, sway, nice, verdict, now, shown, telling, busy, MIC };
+export const loud = v => { level = v; for (const id of ['talk', 'auntie']) $(id).style.setProperty('--level', v.toFixed(2)); };
