@@ -9,7 +9,7 @@ const nap = ms => new Promise(ok => setTimeout(ok, ms));
 const chime = (...notes) => { try { const c = on.room; notes.forEach((f, i) => { const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + i * .1; o.frequency.value = f; g.gain.setValueAtTime(.05, t); g.gain.exponentialRampToValueAtTime(.0001, t + .16); o.connect(g).connect(c.destination); o.start(t); o.stop(t + .17); }); } catch {} };
 const talking = () => busy || /\b(talking|thinking)\b/.test($('auntie').className) || !player.paused;
 // She has truly finished: nothing playing and nothing on its way.
-async function settled(me) { for (let calm = 0; calm < 5 && on === me;) { await nap(100); calm = talking() || document.querySelector('dialog[open]') ? 0 : calm + 1; } }
+async function settled(me) { for (let calm = 0; calm < 3 && on === me;) { await nap(100); calm = talking() || document.querySelector('dialog[open]') ? 0 : calm + 1; } }
 
 // Waits for a voice, then for it to stop. Gives back the recording, or null if nobody spoke.
 async function hear(me) {
@@ -35,7 +35,7 @@ async function listen(me) {
   if (!known) await say(now.lines.hands).catch(() => {}); let lastWord = performance.now(), lost = 0;
   while (on === me) {
     await settled(me); if (on !== me) return;
-    ears(me, true); chime(660, 880); await nap(250); let clip = null;
+    ears(me, true); chime(660, 880); await nap(150); let clip = null;
     while (on === me && !clip && !busy && !document.querySelector('dialog[open]')) { clip = await hear(me); if (!clip && performance.now() - lastWord > IDLE) { chime(520, 390); await nap(250); return stop('', 'I closed my ears, dear. Tap the yarn when you want me.'); } }
     if (on !== me) return; ears(me, false); if (!clip) continue;       // you typed or tapped something instead
     chime(520); let bye = false;

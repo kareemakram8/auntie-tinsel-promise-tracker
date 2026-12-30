@@ -395,8 +395,16 @@ const clip = async (id, n) => {
   const res = await fetch(`/api/speech/${id}/${n}`);
   if (res.status === 204) return null;
   if (!res.ok) throw new Error();
-  return { parts: Number(res.headers.get('x-parts')) || 1, url: URL.createObjectURL(await res.blob()) };
+  const sound = await res.blob();
+  return { parts: Number(res.headers.get('x-parts')) || 1, url: URL.createObjectURL(sound), end: await lastWord(sound).catch(() => 0) };
 };
+// Where the talking ends in a clip. The silence after it is skipped when more is coming.
+let scissors;
+async function lastWord(blob) {
+  scissors ??= new OfflineAudioContext(1, 1, 22050); const b = await scissors.decodeAudioData(await blob.arrayBuffer()), d = b.getChannelData(0), step = Math.round(b.sampleRate / 100);
+  let i = d.length; for (; i > 0; i -= step) { let top = 0; for (let k = Math.max(0, i - step); k < i; k++) top = Math.max(top, Math.abs(d[k])); if (top > .01) break; }
+  return i > 0 ? i / b.sampleRate + .22 : 0;            // a breath between sentences
+}
 // Her words appear as she starts to speak, or after a moment if her voice is slow.
 async function say(m) {
   hush(); const mine = speaking;
@@ -411,7 +419,10 @@ async function say(m) {
       if (!c) return mineReveal();
       now = n + 1 < c.parts ? clip(m.id, n + 1) : null; now?.catch(() => {});
       player.src = c.url;
-      const done = new Promise((ok, no) => { player.onended = ok; player.onerror = no; });
+      const done = new Promise((ok, no) => {
+        player.onended = ok; player.onerror = no;
+        if (c.end && now) { const watch = setInterval(() => { if (mine !== speaking || player.ended) clearInterval(watch); else if (player.currentTime >= c.end) { clearInterval(watch); ok(); } }, 30); }
+      });
       await player.play();
       if (n === 0) mineReveal();
       await done; URL.revokeObjectURL(c.url);
