@@ -22,6 +22,9 @@ const PAGE = Object.fromEntries(Object.entries(FILES).map(([url, [f, type]]) => 
 // A made-up sweater for the front door and the first-visit samples. Nobody's promises.
 // Six more, one for each design, for the rail on the landing page. All invented.
 const MIX = ['kept', 'broken', 'kept', 'excuse', 'kept', 'broken', 'kept'], THINGS = ['call my brother', 'go for a run', 'read a book', 'go to the gym', 'study maths', 'cook dinner', 'walk the dog', 'wrap the gifts', 'go to bed early', 'clean my room'];
+// The front page shows ready-made pictures of these (public/*.webp). Drawn live, their blinking lights make the
+// browser repaint every stitch over and over. If the drawing changes, take the pictures again from the .svg addresses.
+for (const n of ['sample', ...DESIGNS.map((_, i) => `design-${i}`)]) PAGE[`/${n}.webp`] = [fs.readFileSync(path.join(PUBLIC, `${n}.webp`)), 'image/webp'];
 DESIGNS.forEach((d, n) => { PAGE[`/design-${n}.svg`] = [sweater(Array.from({ length: 5 }, (_, i) => ({ id: `d${n}${i}`, slot: i, sweater: n, kind: MIX[(n * 2 + i) % 7], text: THINGS[(n * 3 + i) % 10], seed: n * 977 + i * 131 + 3, note: '', day: '2026-12-25', slips: 0, again: n % 2 && i === 4 ? 1 : 0 }))), 'image/svg+xml']; });
 PAGE['/sample.svg'] = [sweater([['kept', 'call my brother', 5], ['broken', 'go for a run', 24], ['excuse', 'read a book', 3], ['broken', 'go for a run', 8, 1], ['pending', 'wrap the gifts', 2]].map(([kind, text, seed, again = 0], i) => ({ id: `s${i}`, kind, text, seed, again, note: '', day: '2026-12-25', slips: kind === 'excuse' ? 2 : 0 }))), 'image/svg+xml'];
 export const BUILD = crypto.createHash('sha256').update(['server.js', ...['lib', 'public'].flatMap(d => fs.readdirSync(path.join(ROOT, d)).sort().map(f => path.join(d, f)))].map(f => fs.readFileSync(path.join(ROOT, f))).join('\0')).digest('hex').slice(0, 10);
@@ -258,7 +261,7 @@ export function createServer(cfg) {
     res.setHeader('referrer-policy', 'no-referrer');
     res.setHeader('content-security-policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data:; media-src 'self' blob: data:; frame-ancestors 'none'");
     try {
-      if (req.method === 'GET' && PAGE[url.pathname]) { const [data, t] = PAGE[url.pathname]; res.setHeader('cache-control', 'no-cache'); return send(res, 200, t, data); }
+      if (req.method === 'GET' && PAGE[url.pathname]) { const [data, t] = PAGE[url.pathname]; res.setHeader('cache-control', /webp|woff2/.test(t) ? 'public, max-age=86400' : 'no-cache'); return send(res, 200, t, data); }
       if (req.method === 'GET' && url.pathname === '/healthz') return send(res, 200, 'text/plain', `ok ${BUILD}`);
       res.setHeader('cache-control', 'no-store');
       // Blocks other websites from posting on the user's behalf.
