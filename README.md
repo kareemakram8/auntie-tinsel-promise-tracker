@@ -30,8 +30,9 @@ She also remembers your excuses. If you blame the wind twice, she will notice.
 
 ## More things she does
 
-You'll find these under **Settings and extras**:
+**Go hands-free** and **Repeat** are on the main screen. The rest is under **Settings and extras**:
 
+- **Hands-free.** Press **Go hands-free** once and just talk. She hears when you stop, answers and listens again. Ask "What have I promised?" or "What does my sweater look like?", and say "Goodbye, Auntie" to finish.
 - **Repeating promises.** Say "I'll go to the gym every Monday", or press **Repeat** on a promise.
 - **Reminders.** A notification when a promise is due. It never shows what the promise was.
 - **Your sweater on another device.** Make a key and open the same sweater on your phone, or share it with family and fill it together.

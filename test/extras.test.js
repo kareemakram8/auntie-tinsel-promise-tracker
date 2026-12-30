@@ -88,3 +88,21 @@ test('old memories open unchanged', () => {
   const d = dir(), old = { version: 3, dayOffset: 0, promises: [{ id: 'aaaaaaaa', text: 'read', due: '2026-12-29', firstDue: '2026-12-29', status: 'kept', made: '2026-12-29', excuses: [], slips: 0, nagged: '', nags: 0, picture: '', closed: '2026-12-29', at: 1 }], facts: ['x'], rows: [{ id: 'bbbbbbbb', promise: 'aaaaaaaa', kind: 'kept', text: 'read', note: '', day: '2026-12-29', seed: 5, comment: '', picture: '', sweater: 0, slot: 0 }], messages: [], usage: { day: '', count: 0 } };
   fs.writeFileSync(path.join(d, 'memory.json'), JSON.stringify(old)); const st = new Store(d, 'UTC'); assert.deepEqual(st.read(), old); assert.match(sweater(st.read().rows), /The Reindeer Disaster/); st.apply([{ type: 'add_promise', text: 'walk' }]); assert.deepEqual(st.read().promises[0], old.promises[0]);
 });
+import { askedFor, describe, readList } from '../lib/spoken.js';
+test('spoken questions: understood when plain, never mistaken for a promise or an answer', () => {
+  for (const [t, k] of [['What have I promised?', 'list'], ['Auntie, read me my promises please.', 'list'], ['What do I have to do today?', 'list'], ['What does my sweater look like?', 'sweater'], ['Describe my sweater', 'sweater'], ['Goodbye, Auntie!', 'bye'], ['Stop listening.', 'bye'], ['Okay, that\u2019s all, thank you.', 'bye'], ['Take that back.', 'undo'], ['Say that again', 'again'], ['Ask Marjorie', 'marjorie'], ['Read my Christmas letter', 'letter'], ['Help!', 'help']]) assert.equal(askedFor(t), k, t);
+  for (const t of ["I'll say goodbye to my boss tomorrow", 'I promised to call my brother', "I'll read my list to mum", 'I called him, goodbye', 'I will help mum', "I'll buy a sweater", 'yes', 'no', "I didn't do it", 'I will ring Marjorie tomorrow', 'I stopped smoking', 'I took it back to the shop', 'I did it']) assert.equal(askedFor(t), null, t);
+});
+test('spoken questions: the answers match the records and never reach the AI', () => serve(cfg({ mock: false, openrouterBase: 'http://127.0.0.1:9', deepgramBase: 'http://127.0.0.1:9' }), async u => {
+  const g = jar(u); await g('guest', {}); let r = await g('say', { text: 'What have I promised?' }); assert.equal(r.status, 200); assert.match(r.message.text, /list is empty/); assert.equal(r.asked, 'list');
+  r = await g('say', { text: 'What does my sweater look like?' }); assert.match(r.message.text, /only a collar/); assert.equal((await g('say', { text: 'goodbye auntie' })).message.id, 'quick-bye-0');
+}));
+test('spoken questions: list, description, and taking back after asking', () => serve(cfg(), async u => {
+  const g = jar(u); await g('guest', {}); await g('say', { text: "I'll call my brother tomorrow" }); let r = await g('say', { text: 'What have I promised?' });
+  assert.match(r.message.text, /one promise waiting\. Call my brother, due tomorrow\./); r = await g('say', { text: 'Describe my sweater' }); assert.match(r.message.text, /The Reindeer Disaster, and it has one of five rows\. Row one, call my brother/); assert.equal(r.state.promises.length, 1);
+  r = await g('say', { text: 'Take that back' }); assert.equal(r.asked, 'undo'); assert.equal(r.state.promises.length, 0); assert.match(r.message.text, /Taken back/);
+}));
+test('spoken questions: late, far and many promises are read properly', () => {
+  const s = { promises: ['2026-12-20', '2026-12-29', '2026-12-30', '2027-01-02', '2027-02-14', '2027-03-01', '2027-03-02', '2027-03-03'].map((due, i) => ({ text: 'task ' + 'abcdefgh'[i], due, status: 'open' })), rows: [] };
+  const t = readList(s, '2026-12-30'); for (const w of ['eight promises', 'it was due ten days ago', 'it was due yesterday', 'due today', 'due on Saturday', 'due on February 14', 'And two more']) assert.ok(t.includes(w), w); assert.match(describe(s), /only a collar/);
+});

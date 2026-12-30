@@ -125,6 +125,7 @@
     </div>
     <button id="talk" aria-pressed="false"><span class="ball"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="#c22f3f"/><path d="M8 40q42 34 84 0M5 56q45 38 90 0M16 24q34 26 68 0M24 86q-6-40 30-80M44 95q-2-44 32-78M64 93q0-34 24-56" stroke="#ff9aa4" stroke-width="4" fill="none" opacity=".75"/></svg><svg class="icon" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="29" fill="#f8edd8"/><g class="mic"><rect x="23" y="11" width="14" height="24" rx="7" fill="#b3263a"/><path d="M17 28q0 14 13 14t13-14M30 42v7M22 49h16" stroke="#b3263a" stroke-width="4" fill="none" stroke-linecap="round"/></g><rect class="stop" x="19" y="19" width="22" height="22" rx="4" fill="#b3263a"/></svg></span><span><span id="talkLabel">Tap to talk</span> <span id="clock" hidden></span></span></button>
     <button id="cancel" class="quiet" hidden>Never mind, cancel</button>
+    <div id="handsrow"><button id="hands" class="quiet" aria-pressed="false" aria-describedby="handsNote">Go hands-free</button><p id="handsNote">Press once, then just talk. Good for baking, babies and tired hands.</p></div>
     <form id="type" class="line"><input id="text" aria-label="Type to Auntie" placeholder="Or type it here" maxlength="1000" autocomplete="off"><button>Tell her</button></form>
     <p id="error" role="alert"></p>
     <div id="notes">
@@ -224,5 +225,5 @@
   <div class="actions"><button id="speechAgain" class="quiet">Hear it again</button><button id="speechSave" class="quiet">Share my sweater</button><button id="speechClose">Close</button></div>
 </dialog>
 <dialog id="extra" aria-labelledby="extraTitle"><h2 id="extraTitle"></h2><div id="extraBody"></div><p id="extraError" role="alert"></p><div class="actions" id="extraDo"></div></dialog>
-<script src="/app.js" type="module"></script><script src="/extras.js" type="module"></script>
+<script src="/app.js" type="module"></script><script src="/extras.js" type="module"></script><script src="/handsfree.js" type="module"></script>
 </body></html>

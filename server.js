@@ -10,6 +10,7 @@ import { gzipSync } from 'node:zlib';
 import { story, LINES } from './lib/story.js';
 import { DESIGNS, SEASONS } from './lib/designs.js';
 import { vapid, validSub, reminders, setReminders } from './lib/push.js';
+import { HELP, askedFor, describe, readList } from './lib/spoken.js';
 import { Keys, familyTable, letter, marjorie, nameOf, numbers } from './lib/extras.js';
 import { listen, speak, pieces, key, VOICES, SAMPLE, HEARING } from './lib/voice.js';
 import { sweater, scrap, ugliness, tally, wardrobe } from './lib/sweater.js';
@@ -19,7 +20,7 @@ import { sweater, scrap, ugliness, tally, wardrobe } from './lib/sweater.js';
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'],
-  '/extras.js': ['extras.js', 'text/javascript; charset=utf-8'], '/extras.css': ['extras.css', 'text/css; charset=utf-8'], '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'], '/manifest.json': ['manifest.json', 'application/manifest+json'],
+  '/extras.js': ['extras.js', 'text/javascript; charset=utf-8'], '/handsfree.js': ['handsfree.js', 'text/javascript; charset=utf-8'], '/extras.css': ['extras.css', 'text/css; charset=utf-8'], '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'], '/manifest.json': ['manifest.json', 'application/manifest+json'],
   '/icon-192.png': ['icon-192.png', 'image/png'], '/icon-512.png': ['icon-512.png', 'image/png'], '/icon-mask.png': ['icon-mask.png', 'image/png'],
   '/bagel.woff2': ['bagel.woff2', 'font/woff2'], '/atkinson-400.woff2': ['atkinson-400.woff2', 'font/woff2'], '/atkinson-700.woff2': ['atkinson-700.woff2', 'font/woff2'] };
 const PAGE = Object.fromEntries(Object.entries(FILES).map(([url, [f, type]]) => [url, [fs.readFileSync(path.join(PUBLIC, f)), type]]));
@@ -93,7 +94,7 @@ export function createServer(cfg) {
 
     let held = null;                                 // words waiting for your yes: { text, at }
 
-    const state = () => { const r = real.read(); return { ...view(store), voice: voiceOf(r), voices: VOICES, thinking: QUICK.thinking, mock: cfg.mock, repeats: EVERY, practice: store === practice, skipped: practice.read().dayOffset, ahead: store === real ? r.dayOffset : 0, guest }; };
+    const state = () => { const r = real.read(); return { ...view(store), voice: voiceOf(r), voices: VOICES, thinking: QUICK.thinking, lines: Object.fromEntries(['hands', 'huh', 'oops', 'bye'].map(k => [k, { id: `quick-${k}-0`, text: QUICK[k][0], mood: k === 'bye' ? 'proud' : 'cheerful' }])), mock: cfg.mock, repeats: EVERY, practice: store === practice, skipped: practice.read().dayOffset, ahead: store === real ? r.dayOffset : 0, guest }; };
     const spend = () => { if (!real.spend(guest ? cfg.guestDaily : cfg.dailyLimit) || (guest && !till.spend(cfg.guestTotal))) throw new Oops(429, "Auntie has talked herself hoarse for today. She'll be back tomorrow."); };
 
     // Asks out loud, and remembers what a "yes" would mean.
@@ -142,6 +143,25 @@ export function createServer(cfg) {
       store.sign(fresh.map(c => c.promise), speaker);
       if (again) { const p = store.setRepeat(fresh[0].promise, again.every, again.due); if (p) Object.assign(fresh[0], { text: p.text, due: p.due, every: p.repeat }); }
     };
+    const takeBack = () => {
+        const b = before; before = null;
+        if (!b) throw new Oops(409, 'There is nothing to take back.');
+        // Something newer has happened, such as a scheduled voicemail. Do not wipe it.
+        const ok = store.update(s => { if (s.messages.at(-1)?.id !== b.last) return false; for (const k of ['promises', 'rows', 'facts', 'messages']) s[k] = b.was[k]; return true; });
+        if (!ok) throw new Oops(409, 'Too late to take that back, dear. Just tell me what I got wrong.');
+    };
+    // Questions about what is already written down. An answer does not get in the way of taking back the turn before it.
+    const tellThem = text => {
+      const kind = askedFor(text); if (!kind) return null;
+      if (kind === 'undo') { if (!before) return null; takeBack(); return { heard: text, asked: kind, message: warm(store.say('auntie', 'Taken back, dear. What did you really say?', { mood: 'gentle' })), state: state() }; }
+      if (kind === 'bye') return { heard: text, asked: kind, message: { id: 'quick-bye-0', text: QUICK.bye[0], mood: 'proud' }, state: state() };
+      const s = store.read(), last = s.messages.filter(m => m.role === 'auntie' && !m.unread).at(-1);
+      if (kind === 'again') return last ? { heard: text, asked: kind, message: last, state: state() } : null;
+      const l = kind === 'letter' && letter(store); if (kind === 'letter' && !l) return null;
+      const m = kind === 'marjorie' ? marjorie(store) : store.say('auntie', { list: readList(s, store.today()), sweater: describe(s), help: HELP, letter: l?.text }[kind], kind === 'letter' ? { mood: 'proud', letter: true } : { mood: 'cheerful', told: true });
+      if (before) before.last = m.id;
+      return { heard: text, asked: kind, message: warm(m), state: state() };
+    };
     const converse = async (text, heard) => {
       held = null;
       const was = store.read();
@@ -164,7 +184,7 @@ export function createServer(cfg) {
       'POST /api/say': async req => {
         const sent = JSON.parse(await body(req, 1e4)), text = clean(sent.text, 1000);
         if (!text) throw new Oops(400, 'Say something, dear.');
-        return inTurn(async () => { spend(); speaker = who(req); return certain(text, sent.act) || answered(text) || converse(text); });
+        return inTurn(async () => { spend(); speaker = who(req); return (!sent.act && tellThem(text)) || certain(text, sent.act) || answered(text) || converse(text); });
       },
       // Her remark on something already settled. It runs beside other turns, so it never holds up the next one.
       'POST /api/react': async req => {
@@ -188,20 +208,13 @@ export function createServer(cfg) {
           const heard = await listen(cfg, clip, type, store.read().promises.filter(p => p.status === 'open').map(p => p.text));
           const text = clean(heard.text, 1000);
           if (!text) throw new Oops(422, "I couldn't make that out. Speak up, dear.");
-          const reply = answered(text);
+          const reply = tellThem(text) || answered(text);
           if (reply) return reply;
           return (!heard.unsure && certain(text)) || converse(text, heard);
         });
       },
       // Takes back the last turn, for when she misheard. Spending is not refunded.
-      'POST /api/undo': async () => inTurn(async () => {
-        const b = before; before = null;
-        if (!b) throw new Oops(409, 'There is nothing to take back.');
-        // Something newer has happened, such as a scheduled voicemail. Do not wipe it.
-        const ok = store.update(s => { if (s.messages.at(-1)?.id !== b.last) return false; for (const k of ['promises', 'rows', 'facts', 'messages']) s[k] = b.was[k]; return true; });
-        if (!ok) throw new Oops(409, 'Too late to take that back, dear. Just tell me what I got wrong.');
-        return { state: state() };
-      }),
+      'POST /api/undo': async () => inTurn(async () => { takeBack(); return { state: state() }; }),
       'POST /api/nag': async () => inTurn(async () => { before = null; if (store.dueForNag().length) spend(); return { message: await nag(cfg, store), state: state() }; }),
       'POST /api/toast': async () => inTurn(async () => {
         const w = store.week();
@@ -339,7 +352,7 @@ export function createServer(cfg) {
       if (home === owner && home && req.method === 'GET' && url.pathname === '/api/numbers') { const u = till.read().usage, day = dayIn(cfg.timezone, new Date()); return json(res, 200, { ...numbers(cfg, day), used: u.day === day ? u.count : 0, limit: cfg.guestTotal }); }
       if (!home && req.method === 'GET' && url.pathname === '/api/state') return json(res, 200, { locked: true });
       if (!home) throw new Oops(401, 'Who is it?');
-      const gasp = req.method === 'GET' && url.pathname.match(/^\/api\/speech\/(quick-(kept|broken|postponed|thinking)-(\d))\/0$/);
+      const gasp = req.method === 'GET' && url.pathname.match(/^\/api\/speech\/(quick-(kept|broken|postponed|thinking|hands|huh|oops|bye)-(\d))\/0$/);
       if (gasp) { if (!QUICK[gasp[2]][gasp[3]]) throw new Oops(404, 'Not found'); return await play(res, QUICK[gasp[2]][gasp[3]], home.voice(), fixed(gasp[1], QUICK[gasp[2]][gasp[3]], home.voice())); }
       const speech = req.method === 'GET' && url.pathname.match(/^\/api\/speech\/([0-9a-f]{8})(?:\/(\d))?$/);
       if (speech) {
