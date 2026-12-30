@@ -41,6 +41,8 @@ sprite-env services create auntie --cmd "$(command -v node)" --args "$PWD/server
 WANT="ok $(node server.js --build)"
 for i in $(seq 1 20); do
   if [ "$(curl -fsS http://localhost:8080/healthz 2>/dev/null)" = "$WANT" ]; then echo "Auntie is up."; break; fi
+  # Sometimes the old Auntie keeps running after the service is replaced. Stop her; the service starts the new one.
+  if [ "$i" = 6 ]; then echo "The old Auntie is still up. Restarting her."; pkill -f "$PWD/[s]erver.js" || true; fi
   [ "$i" -lt 20 ] || { echo "The new Auntie did not start. Recent log:"; tail -n 30 /.sprite/logs/services/auntie.log || true; exit 1; }
   sleep 1
 done
