@@ -13,3 +13,4 @@
 .round-again{min-height:44px;min-width:46px;margin:-6px 0 -6px 8px;padding:8px 10px;background:none;box-shadow:none;color:var(--berry);text-decoration:underline;text-underline-offset:4px;font-size:.95rem;vertical-align:middle}
 /* One tap, then just talk */
 #handsNote{margin:-4px auto 14px;max-width:420px;text-align:center;font-size:.95rem}#cancel:not([hidden])+#handsNote{margin-top:16px}.story #handsNote{display:none}.free #type,.free #hints{display:none!important}
+#storyLine q,#storyBefore q{display:block;margin-top:2px;font-style:italic;quotes:none;overflow-wrap:anywhere}#storyBefore{margin:4px 0 16px;padding-top:14px;border-top:2px dashed #c9a45c}#storyBefore h3{margin:0 0 8px;font:400 1.15rem/1.2 var(--display)}#storyBefore ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}#storyBefore b{display:block;font-size:.95rem;color:#6a4a40}

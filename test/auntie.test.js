@@ -249,7 +249,7 @@ test('small words do not trigger a question, important ones do', async () => {
 });
 test('agent check script runs every scenario', async () => {
   const { run } = await import('../agent-check.js'), b = await brain([say('Hello dear')]); const lines = [];
-  try { const r = await run(cfg({ openrouterBase: b.base }), l => lines.push(l)); assert.equal(r.n, 33); assert.ok(r.passed < r.n); assert.ok(lines.every(l => !/is not a function|not defined/.test(l)), lines.join('\n')); } finally { b.close(); }
+  try { const r = await run(cfg({ openrouterBase: b.base }), l => lines.push(l)); assert.equal(r.n, 37); assert.ok(r.passed < r.n); assert.ok(lines.every(l => !/is not a function|not defined/.test(l)), lines.join('\n')); } finally { b.close(); }
 });
 test('a promise heard by voice is always said back', async () => {
   const b = await brain([say('Lovely, dear.', [{ type: 'add_promise', text: 'call my mother', due: '' }])]), c = cfg({ openrouterBase: b.base });
@@ -367,7 +367,7 @@ test('the same promise in other words is the same promise', async () => {
   st.apply([{ type: 'add_promise', text: 'do a run' }]); assert.match(st.patterns().join('\n'), /Every excuse so far for "do a run", oldest first: "it was raining", "too tired"/);
 });
 test('a certain outcome changes the sweater before the model is even asked', async () => {
-  const b = await brain([say('Windy, was it?')]);
+  const b = await brain([say('Windy out there, I hear.')]);
   try { await live({ openrouterBase: b.base }, async ({ c, post }) => {
     const st = new Store(c.dataDir, c.timezone); st.apply(['run', 'read', 'cook', 'sing'].map(text => ({ type: 'add_promise', text }))); const id = t => st.read().promises.find(p => p.text === t).id;
     let r = await post('say', { text: 'I did it: run.', act: { id: id('run'), outcome: 'kept' } }); assert.equal(b.seen.length, 0); assert.equal(r.changes[0].type, 'kept'); assert.ok(r.react && !r.message); assert.match(r.quick.id, /^quick-kept-\d$/);
@@ -514,7 +514,8 @@ test('an AI slip cannot delete or close a promise the words never touched', () =
   for (const [a, words] of [[{ type: 'forget', id }, 'It is snowing here'], [{ type: 'resolve', id, outcome: 'kept' }, "I'll cook dinner tomorrow"], [{ type: 'resolve', id, outcome: 'broken' }, 'I will go to the shop']]) assert.deepEqual(st.apply([a], words), []);
   assert.equal(JSON.stringify(st.read().promises), was);
   for (const words of ['I never promised that', 'Take that off my list', "I didn't say that"]) { const s2 = five(); assert.equal(s2.apply([{ type: 'forget', id: s2.read().promises[0].id }], words)[0].type, 'forgotten'); }
-  for (const words of ['I called him!', 'Yes, done', "I won't be doing that", 'We talked for an hour', 'I have to admit I did not']) { const s2 = five(); assert.equal(s2.apply([{ type: 'resolve', id: s2.read().promises[0].id, outcome: 'kept' }], words)[0]?.type, 'kept', words); }
+  for (const words of ["I won't be doing that", 'I have to admit I did not', 'Yes, done', 'It is snowing', 'What about my brother?', 'I almost called him', 'I will have called him by Friday']) { const s2 = five(); assert.deepEqual(s2.apply([{ type: 'resolve', id: s2.read().promises[0].id, outcome: 'kept' }], words), [], words); }
+  for (const words of ['I called him!', 'We talked for an hour', 'I called my brother', 'Finally rang my brother']) { const s2 = five(); assert.equal(s2.apply([{ type: 'resolve', id: s2.read().promises[0].id, outcome: 'kept' }], words)[0]?.type, 'kept', words); }
 });
 test('dates: sooner, to today, and an overdue promise moved to today', () => {
   const st = new Store(dir(), 'UTC'); st.apply([{ type: 'add_promise', text: 'run', due: day(st, 3) }]); const id = st.read().promises[0].id;
