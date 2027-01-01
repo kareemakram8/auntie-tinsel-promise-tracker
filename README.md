@@ -4,7 +4,9 @@
 
 ![The Auntie Tinsel page: Auntie in her armchair by the fire, with an ugly Christmas sweater above it](docs/landing.png)
 
-**[Meet her now](https://auntie--auntie-tinsel--default--kareem-akram.sprites.app/)** in your browser. No account, no download. · [Watch the 43-second video](https://x.com/KareemAkram71/status/2137992988169232461)
+**[Watch the 43-second video](https://x.com/KareemAkram71/status/2137992988169232461)** · **[Run her on your computer](#2-run-the-practice-version-on-your-computer)** · **[Put your own copy online](#3-put-your-own-copy-online)**
+
+> Auntie was made for Hack-mas 2026 and was online during the contest. While the judging lasts (early January 2027), you can try the **[temporary demo](https://auntie-tinsel-promise-tracker.replit.app)**. It will be switched off after that, so if it doesn't open, use the video or run your own copy.
 
 ## What is this?
 
@@ -44,13 +46,15 @@ She also remembers your excuses. If you blame the wind twice, she will notice.
 
 | | What you need | Can she hear and speak? |
 |---|---|---|
-| **1. Online** | A browser | Yes |
+| **1. The temporary demo** (only while the judging lasts) | A browser | Yes |
 | **2. On your computer** (practice version) | One free program, about 5 minutes | No, you type and read |
 | **3. Your own online copy** | Three accounts, and some usage may cost money | Yes |
 
-### 1. Use her online
+### 1. Try the temporary demo
 
-1. Open **[Auntie's page](https://auntie--auntie-tinsel--default--kareem-akram.sprites.app/)**.
+This is a backup copy on Replit. It will be switched off after the contest, and sweaters made there won't be kept. If it's gone, go to [part 2](#2-run-the-practice-version-on-your-computer).
+
+1. Open **[Auntie's page](https://auntie-tinsel-promise-tracker.replit.app)**.
 2. Press **Meet Auntie**. You get your own private sweater.
 3. Tap the ball of yarn once, allow the microphone, and just talk. Or type, if you prefer.
 4. Say: *"I'll call my brother and go for a run tomorrow."*
@@ -121,7 +125,7 @@ The real version only works on a Sprite, because the Sprite passes her messages 
 ## Is it private?
 
 - Every visitor gets a separate sweater. Other visitors can't see yours.
-- Your promises are saved on the computer that runs Auntie. On the online version, that is my Sprite. In the practice version, it's your own computer.
+- Your promises are saved on the computer that runs Auntie. In the temporary demo, that is a server I rent on Replit. In your own copy, it's your Sprite. In the practice version, it's your own computer.
 - Online, your voice goes to Deepgram and your words go to OpenRouter, so she can understand and answer you.
 - She takes your word for it. When you say you kept a promise, she sometimes asks one question about it, and writes your answer down as "self-reported". She doesn't check it.
 - The picture you can share shows your sweater, never the words of your promises.
