@@ -126,3 +126,7 @@ test('she remembers the answer, and forgetting a promise forgets its check-ins',
   const st = make('study Python', 'go for a run'), [p, q] = st.read().promises; st.apply([{ type: 'resolve', id: p.id, outcome: 'kept' }]); st.ask(p.id, 'What did you learn, dear?'); assert.equal(st.asking().text, 'study Python'); st.answer('that loops are circles'); assert.equal(st.asking(), null);
   assert.match(context(st), /you asked "What did you learn, dear\?" and they said: "that loops are circles"/); st.nearly(q.id, 'almost'); st.apply([{ type: 'forget', id: q.id }]); assert.deepEqual(st.read().checkins.map(c => c.promise), [p.id]);
 });
+test('a first excuse is never called an old one', () => visit(async ({ say, seen }) => {
+  await say("I'll go for a run tomorrow"); await say("I didn't go for a run, it was too windy"); const first = seen.map(j => j.messages.at(-1).content).filter(c => /did not do/.test(c)); assert.ok(first.length); assert.match(first.at(-1), /first time/); assert.doesNotMatch(first.at(-1), /so say so/);
+  await say("I'll go for a run tomorrow"); await say("I didn't go for a run, it was too windy"); const second = seen.map(j => j.messages.at(-1).content).filter(c => /did not do/.test(c)).at(-1); assert.match(second, /so say so/); assert.doesNotMatch(second, /first time/);
+}, text => ({ reply: 'Well, well, dear.', actions: /^I'll go for a run/.test(text) ? [a('add_promise', { text: 'go for a run', due: '2099-01-01' })] : [] })));
