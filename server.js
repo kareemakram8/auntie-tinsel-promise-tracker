@@ -4,6 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { loadConfig } from './lib/config.js';
+import { hosted } from './lib/gateway.js';
 import { Store, clean, dayIn, EVERY, everyIn } from './lib/store.js';
 import { bare, confesses, meant, putOff } from './lib/checkin.js';
 import { hear, plainMove, unsettled, nag, toast, remark, plainly, tender, QUICK } from './lib/auntie.js';
@@ -33,6 +34,8 @@ const MIX = ['kept', 'broken', 'kept', 'excuse', 'kept', 'broken', 'kept'], THIN
 for (const n of ['sample', ...DESIGNS.map((_, i) => `design-${i}`)]) PAGE[`/${n}.webp`] = [fs.readFileSync(path.join(PUBLIC, `${n}.webp`)), 'image/webp'];
 DESIGNS.forEach((d, n) => { PAGE[`/design-${n}.svg`] = [sweater(Array.from({ length: 5 }, (_, i) => ({ id: `d${n}${i}`, slot: i, sweater: n, kind: MIX[(n * 2 + i) % 7], text: THINGS[(n * 3 + i) % 10], seed: n * 977 + i * 131 + 3, note: '', day: '2026-12-25', slips: 0, again: n % 2 && i === 4 ? 1 : 0 }))), 'image/svg+xml']; });
 PAGE['/sample.svg'] = [sweater([['kept', 'call my brother', 5], ['broken', 'go for a run', 24], ['excuse', 'read a book', 3], ['broken', 'go for a run', 8, 1], ['pending', 'wrap the gifts', 2]].map(([kind, text, seed, again = 0], i) => ({ id: `s${i}`, kind, text, seed, again, note: '', day: '2026-12-25', slips: kind === 'excuse' ? 2 : 0 }))), 'image/svg+xml'];
+// Away from Fly.io everybody arrives through one proxy, so the address is in another header.
+const visitorIp = req => String(req.headers['fly-client-ip'] || (hosted() && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress).slice(0, 64);
 export const BUILD = crypto.createHash('sha256').update(['server.js', ...['lib', 'public'].flatMap(d => fs.readdirSync(path.join(ROOT, d)).sort().map(f => path.join(d, f)))].map(f => fs.readFileSync(path.join(ROOT, f))).join('\0')).digest('hex').slice(0, 10);
 const MARJORIE_VOICE = v => v === 'aura-2-pandora-en' ? 'aura-2-hera-en' : 'aura-2-pandora-en';   // never the same voice as Auntie
 class Oops extends Error { constructor(status, msg, heard) { super(msg); this.status = status; this.heard = heard; } }
@@ -304,7 +307,7 @@ export function createServer(cfg) {
   };
   const admit = req => {
     if (!cfg.guests) throw new Oops(403, 'Auntie is only seeing family today.');
-    const who = String(req.headers['fly-client-ip'] || req.socket.remoteAddress).slice(0, 64);
+    const who = visitorIp(req);
     arrivals = arrivals.filter(a => Date.now() - a.at < 36e5);
     if (arrivals.filter(a => a.who === who).length >= 30 || arrivals.length >= 400) throw new Oops(429, 'The house is full, dear. Try again in an hour, or watch the made-up week.');
     const t = crypto.randomBytes(16).toString('hex'); fs.mkdirSync(ticketDir(t), { recursive: true, mode: 0o700 }); arrivals.push({ who, at: Date.now() });
@@ -324,7 +327,7 @@ export function createServer(cfg) {
       // Blocks other websites from posting on the user's behalf.
       if (req.method === 'POST' && req.headers['x-auntie'] !== '1') throw new Oops(403, 'Forbidden');
       if (req.method === 'POST' && url.pathname === '/api/login') {
-        const who = String(req.headers['fly-client-ip'] || req.socket.remoteAddress).slice(0, 64), friend = same(cookie(req, 'auntie_known'), known);
+        const who = visitorIp(req), friend = same(cookie(req, 'auntie_known'), known);
         fails = fails.filter(f => Date.now() - f.at < 6e5);
         // Each visitor gets 20 tries. The shared cap stops guessing from many addresses.
         if (fails.filter(f => f.who === (friend ? 'friend' : who)).length >= 20 || (!friend && fails.length >= 300)) throw new Oops(429, 'Too many guesses. Wait ten minutes.');
@@ -349,7 +352,7 @@ export function createServer(cfg) {
         return json(res, 200, { ok: true });
       }
       if (req.method === 'POST' && url.pathname === '/api/open') {
-        const from = String(req.headers['fly-client-ip'] || req.socket.remoteAddress).slice(0, 64); tries = tries.filter(t => Date.now() - t.at < 6e5);
+        const from = visitorIp(req); tries = tries.filter(t => Date.now() - t.at < 6e5);
         if (authed(req)) throw new Oops(409, 'You are in your own house, dear. Try the key in another browser.');
         if (!cfg.guests) throw new Oops(403, 'Auntie is only seeing family today.');
         if (tries.filter(t => t.from === from).length >= 10 || tries.length >= 200) throw new Oops(429, 'Too many keys, dear. Wait ten minutes.');
